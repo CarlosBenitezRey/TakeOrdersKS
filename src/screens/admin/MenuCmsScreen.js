@@ -52,8 +52,11 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
     descripcion: '',
     imagen_url: '',
     disponible: true,
+    permite_borde_relleno: false,
+    precio_borde_relleno: '10000',
   });
   const [mostrarGaleriaPresets, setMostrarGaleriaPresets] = useState(false);
+  const [aplicandoBordeGlobal, setAplicandoBordeGlobal] = useState(false);
 
   // ─── Modal Rápido de Precio ─────────────────────────────────────────────────
   const [modalPrecioPlato, setModalPrecioPlato] = useState(null); // { id, nombre, precio }
@@ -105,7 +108,9 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
 
   // ─── Handlers de Plato ──────────────────────────────────────────────────────
   const abrirModalNuevoPlato = () => {
-    const primeraCat = categoriasReales[0]?.id || '';
+    const primeraCatObj = categoriasReales[0] || null;
+    const primeraCat = primeraCatObj?.id || '';
+    const esPizzaCat = (primeraCatObj?.nombre || '').toLowerCase().includes('pizza');
     setPlatoEditandoId(null);
     setFormPlato({
       nombre: '',
@@ -114,12 +119,19 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       descripcion: '',
       imagen_url: '',
       disponible: true,
+      permite_borde_relleno: esPizzaCat,
+      precio_borde_relleno: '10000',
     });
     setMostrarGaleriaPresets(false);
     setIsModalPlatoVisible(true);
   };
 
   const abrirModalEditarPlato = (plato) => {
+    const esPizza = productService.esProductoPizza(plato, categoriasReales);
+    const permiteBorde =
+      plato.permite_borde_relleno !== undefined
+        ? Boolean(plato.permite_borde_relleno)
+        : esPizza;
     setPlatoEditandoId(plato.id);
     setFormPlato({
       nombre: plato.nombre || '',
@@ -128,6 +140,8 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       descripcion: plato.descripcion || '',
       imagen_url: plato.imagen_url || '',
       disponible: plato.disponible !== false,
+      permite_borde_relleno: permiteBorde,
+      precio_borde_relleno: String(plato.precio_borde_relleno || 10000),
     });
     setMostrarGaleriaPresets(false);
     setIsModalPlatoVisible(true);
@@ -137,10 +151,14 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
     try {
       setSavingPlato(true);
       if (platoEditandoId) {
-        await productService.actualizarProducto(platoEditandoId, formPlato);
+        await productService.actualizarProducto(
+          platoEditandoId,
+          formPlato,
+          categoriasReales
+        );
         showStatus('¡Plato actualizado con éxito!', 'success');
       } else {
-        await productService.crearProducto(formPlato);
+        await productService.crearProducto(formPlato, categoriasReales);
         showStatus('¡Nuevo plato agregado a la carta!', 'success');
       }
       setIsModalPlatoVisible(false);
@@ -150,6 +168,32 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       showStatus(error.message || 'Error al guardar el plato', 'error');
     } finally {
       setSavingPlato(false);
+    }
+  };
+
+  const handleAplicarPrecioBordeGlobal = async () => {
+    try {
+      setAplicandoBordeGlobal(true);
+      const montoActualizado = await productService.actualizarPrecioBordeGlobal(
+        productos,
+        categoriasReales,
+        formPlato.precio_borde_relleno
+      );
+      showStatus(
+        `Adicional de Borde Catupiry actualizado a Gs. ${formatPrice(
+          montoActualizado
+        )} en todas las pizzas`,
+        'success'
+      );
+      cargarDatos();
+    } catch (error) {
+      console.error('Error actualizando borde global:', error);
+      showStatus(
+        error.message || 'No se pudo actualizar el precio global del borde',
+        'error'
+      );
+    } finally {
+      setAplicandoBordeGlobal(false);
     }
   };
 
@@ -507,6 +551,13 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                         <Text style={styles.platoPrecio}>
                           Gs. {formatPrice(item.precio)}
                         </Text>
+                        {item.permite_borde_relleno ? (
+                          <View style={styles.bordeCmsTag}>
+                            <Text style={styles.bordeCmsTagText}>
+                              Borde Catupiry: +Gs. {formatPrice(item.precio_borde_relleno || 10000)}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     </View>
 
@@ -712,12 +763,19 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                             styles.catSelectChip,
                             isSel && styles.catSelectChipActive,
                           ]}
-                          onPress={() =>
+                          onPress={() => {
+                            const esPizzaCat = (c.nombre || '')
+                              .toLowerCase()
+                              .includes('pizza');
                             setFormPlato((prev) => ({
                               ...prev,
                               categoria_id: c.id,
-                            }))
-                          }
+                              permite_borde_relleno:
+                                platoEditandoId === null
+                                  ? esPizzaCat
+                                  : prev.permite_borde_relleno,
+                            }));
+                          }}
                         >
                           <Text
                             style={[
@@ -822,6 +880,103 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                     formPlato.disponible ? POS_COLORS.primary : POS_COLORS.muted
                   }
                 />
+              </View>
+
+              {/* Configuración de Borde Relleno (Catupiry) */}
+              <View style={styles.bordeConfigBox}>
+                <View style={styles.bordeConfigHeader}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={styles.inputLabel}>
+                      Opción de Borde Relleno (Catupiry)
+                    </Text>
+                    <Text style={styles.disponibilidadSub}>
+                      Al tocar este plato en Caja, permitirá elegir Borde Normal o Borde Relleno
+                    </Text>
+                  </View>
+                  <Switch
+                    value={Boolean(formPlato.permite_borde_relleno)}
+                    onValueChange={(val) =>
+                      setFormPlato((prev) => ({
+                        ...prev,
+                        permite_borde_relleno: val,
+                      }))
+                    }
+                    trackColor={{
+                      false: POS_COLORS.line,
+                      true: POS_COLORS.primarySoft,
+                    }}
+                    thumbColor={
+                      formPlato.permite_borde_relleno
+                        ? POS_COLORS.primary
+                        : POS_COLORS.muted
+                    }
+                  />
+                </View>
+
+                {formPlato.permite_borde_relleno ? (
+                  <View style={styles.bordeConfigInputArea}>
+                    <Text style={styles.inputLabel}>
+                      Precio adicional Borde Catupiry (Gs.)
+                    </Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Ej. 10000"
+                      placeholderTextColor={POS_COLORS.muted}
+                      keyboardType="numeric"
+                      value={String(formPlato.precio_borde_relleno ?? '10000')}
+                      onChangeText={(text) =>
+                        setFormPlato((prev) => ({
+                          ...prev,
+                          precio_borde_relleno: text,
+                        }))
+                      }
+                    />
+                    <View style={styles.bordeQuickRow}>
+                      {[8000, 10000, 12000, 15000].map((monto) => (
+                        <TouchableOpacity
+                          key={monto}
+                          style={[
+                            styles.bordeQuickChip,
+                            Number(formPlato.precio_borde_relleno) === monto &&
+                              styles.bordeQuickChipActive,
+                          ]}
+                          onPress={() =>
+                            setFormPlato((prev) => ({
+                              ...prev,
+                              precio_borde_relleno: String(monto),
+                            }))
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.bordeQuickChipText,
+                              Number(formPlato.precio_borde_relleno) === monto &&
+                                styles.bordeQuickChipTextActive,
+                            ]}
+                          >
+                            Gs. {formatPrice(monto)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TouchableOpacity
+                      style={[
+                        styles.btnApplyBordeGlobal,
+                        aplicandoBordeGlobal && styles.btnSubmitModalDisabled,
+                      ]}
+                      disabled={aplicandoBordeGlobal}
+                      onPress={handleAplicarPrecioBordeGlobal}
+                    >
+                      {aplicandoBordeGlobal ? (
+                        <ActivityIndicator size="small" color={POS_COLORS.primaryDark} />
+                      ) : (
+                        <Text style={styles.btnApplyBordeGlobalText}>
+                          Aplicar Gs. {formatPrice(formPlato.precio_borde_relleno || 10000)} a todas las pizzas
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
 
               {/* Descripción / Ingredientes */}
@@ -1887,5 +2042,83 @@ const styles = StyleSheet.create({
     color: POS_COLORS.muted,
     marginTop: 4,
     textAlign: 'center',
+  },
+  bordeCmsTag: {
+    marginLeft: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: POS_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#C7DDCE',
+  },
+  bordeCmsTagText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: POS_COLORS.primaryDark,
+  },
+  bordeConfigBox: {
+    marginTop: SPACING.sm,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: POS_COLORS.surface,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
+  },
+  bordeConfigHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  bordeConfigInputArea: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: POS_COLORS.line,
+  },
+  bordeQuickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  bordeQuickChip: {
+    flex: 1,
+    minWidth: 72,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: POS_COLORS.surfaceStrong,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
+    alignItems: 'center',
+  },
+  bordeQuickChipActive: {
+    backgroundColor: POS_COLORS.primaryDark,
+    borderColor: POS_COLORS.primaryDark,
+  },
+  bordeQuickChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: POS_COLORS.ink,
+  },
+  bordeQuickChipTextActive: {
+    color: '#FFFFFF',
+  },
+  btnApplyBordeGlobal: {
+    marginTop: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 9,
+    backgroundColor: POS_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#C7DDCE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnApplyBordeGlobalText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: POS_COLORS.primaryDark,
   },
 });

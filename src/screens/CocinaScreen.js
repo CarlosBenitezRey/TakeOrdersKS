@@ -223,21 +223,43 @@ export default function CocinaScreen({
         />
 
         <View style={styles.detallesContainer}>
-          {item.detalle_pedido?.map((detalle, index) => (
-            <View key={index} style={styles.detalleItem}>
-              <Text
-                style={[
-                  styles.detalleCantidad,
-                  { color: isPendiente ? POS_COLORS.primaryDark : '#FFFFFF' },
-                ]}
-              >
-                {detalle.cantidad}x
-              </Text>
-              <Text style={[styles.detalleNombre, { color: textColor }]}>
-                {detalle.productos?.nombre}
-              </Text>
-            </View>
-          ))}
+          {item.detalle_pedido?.map((detalle, index) => {
+            const infoDetalle = orderService.obtenerInfoDetalle(item, detalle, index);
+            return (
+              <View key={index} style={styles.detalleItem}>
+                <Text
+                  style={[
+                    styles.detalleCantidad,
+                    { color: isPendiente ? POS_COLORS.primaryDark : '#FFFFFF' },
+                  ]}
+                >
+                  {detalle.cantidad}x
+                </Text>
+                <View style={styles.detalleNombreWrapper}>
+                  <Text style={[styles.detalleNombre, { color: textColor }]}>
+                    {infoDetalle.nombreBase}
+                  </Text>
+                  {infoDetalle.conBordeRelleno ? (
+                    <View
+                      style={[
+                        styles.bordeBadge,
+                        !isPendiente && styles.bordeBadgeListo,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.bordeBadgeText,
+                          !isPendiente && styles.bordeBadgeTextListo,
+                        ]}
+                      >
+                        BORDE CATUPIRY
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
         </View>
 
         {item.notas ? (
@@ -619,10 +641,37 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     width: 42,
   },
+  detalleNombreWrapper: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   detalleNombre: {
     fontSize: 16,
     fontWeight: '600',
-    flex: 1,
+  },
+  bordeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: POS_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#C7DDCE',
+  },
+  bordeBadgeListo: {
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+  },
+  bordeBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: POS_COLORS.primaryDark,
+    letterSpacing: 0.3,
+  },
+  bordeBadgeTextListo: {
+    color: '#FFFFFF',
   },
   notasContainer: {
     padding: SPACING.sm,

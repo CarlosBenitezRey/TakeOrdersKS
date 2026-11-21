@@ -1,11 +1,104 @@
 import productoRepository from '../repositories/ProductoRepository';
 
+export const PRECIO_BORDE_CATUPIRY_DEFAULT = 10000;
+const BORDE_TAG_REGEX = /\s*\[BORDE_CATUPIRY:(OFF|\d+)\]\s*$/i;
+
 /**
  * ProductService
  * Lógica de negocio relacionada con el catálogo de productos:
  * carga del catálogo, filtrado, búsqueda, validaciones y operaciones CRUD de CMS.
  */
 class ProductService {
+  get PRECIO_BORDE_DEFAULT() {
+    return PRECIO_BORDE_CATUPIRY_DEFAULT;
+  }
+
+  /**
+   * Determina si un plato pertenece a la categoría de pizzas o tiene nombre de pizza.
+   */
+  esProductoPizza(producto, categorias = []) {
+    if (!producto) return false;
+    const nombreProd = (producto.nombreOriginal || producto.nombre || '').toLowerCase();
+    const nombreCatDirecta = (producto.categorias?.nombre || '').toLowerCase();
+    const catEncontrada = categorias.find((c) => c.id === producto.categoria_id);
+    const nombreCatLista = (catEncontrada?.nombre || '').toLowerCase();
+
+    return (
+      nombreCatDirecta.includes('pizza') ||
+      nombreCatLista.includes('pizza') ||
+      nombreProd.includes('pizza')
+    );
+  }
+
+  /**
+   * Extrae la configuración de borde relleno (Catupiry) desde el registro del producto
+   * y limpia cualquier etiqueta interna de la descripción visible.
+   */
+  extraerConfigBorde(producto, categorias = []) {
+    const rawDesc = typeof producto?.descripcion === 'string' ? producto.descripcion : '';
+    const match = rawDesc.match(BORDE_TAG_REGEX);
+    const descripcionLimpia = rawDesc.replace(BORDE_TAG_REGEX, '').trim();
+    const esPizza = this.esProductoPizza(producto, categorias);
+
+    if (match) {
+      const valor = match[1].toUpperCase();
+      if (valor === 'OFF') {
+        return {
+          permite_borde_relleno: false,
+          precio_borde_relleno: PRECIO_BORDE_CATUPIRY_DEFAULT,
+          descripcionLimpia,
+        };
+      }
+      const monto = Number(valor);
+      return {
+        permite_borde_relleno: true,
+        precio_borde_relleno:
+          !isNaN(monto) && monto > 0 ? Math.round(monto) : PRECIO_BORDE_CATUPIRY_DEFAULT,
+        descripcionLimpia,
+      };
+    }
+
+    if (typeof producto?.precio_borde_relleno === 'number' && producto.precio_borde_relleno > 0) {
+      return {
+        permite_borde_relleno: producto.permite_borde_relleno !== false,
+        precio_borde_relleno: Math.round(producto.precio_borde_relleno),
+        descripcionLimpia,
+      };
+    }
+
+    return {
+      permite_borde_relleno: esPizza,
+      precio_borde_relleno: PRECIO_BORDE_CATUPIRY_DEFAULT,
+      descripcionLimpia,
+    };
+  }
+
+  /**
+   * Serializa la configuración de borde relleno dentro de la descripción para persistirla
+   * en Supabase sin requerir migraciones obligatorias de columnas.
+   */
+  serializarDescripcionConBorde(
+    descripcion,
+    permiteBordeRelleno,
+    precioBordeRelleno,
+    esPizza = false
+  ) {
+    const baseLimpia = (descripcion || '').replace(BORDE_TAG_REGEX, '').trim();
+
+    if (permiteBordeRelleno) {
+      const monto = Number(precioBordeRelleno);
+      const precioFinal =
+        !isNaN(monto) && monto > 0 ? Math.round(monto) : PRECIO_BORDE_CATUPIRY_DEFAULT;
+      return `${baseLimpia ? `${baseLimpia} ` : ''}[BORDE_CATUPIRY:${precioFinal}]`;
+    }
+
+    if (esPizza && permiteBordeRelleno === false) {
+      return `${baseLimpia ? `${baseLimpia} ` : ''}[BORDE_CATUPIRY:OFF]`;
+    }
+
+    return baseLimpia || null;
+  }
+
   /**
    * Carga el catálogo completo: productos, categorías y sucursales en paralelo.
    * Inyecta la categoría "Todos" al inicio de la lista de categorías.
@@ -17,11 +110,22 @@ class ProductService {
    * }>}
    */
   async cargarCatalogo() {
-    const [productos, categorias, sucursales] = await Promise.all([
+    const [productosRaw, categorias, sucursales] = await Promise.all([
       productoRepository.getAll(),
       productoRepository.getCategorias(),
       productoRepository.getSucursales(),
     ]);
+
+    const productos = (productosRaw || []).map((prod) => {
+      const configBorde = this.extraerConfigBorde(prod, categorias);
+      return {
+        ...prod,
+        descripcion_raw: prod.descripcion || null,
+        descripcion: configBorde.descripcionLimpia || null,
+        permite_borde_relleno: configBorde.permite_borde_relleno,
+        precio_borde_relleno: configBorde.precio_borde_relleno,
+      };
+    });
 
     // Inyectar categoría "Todos" al inicio de la lista
     const categoriasConTodos = [
@@ -95,10 +199,11 @@ class ProductService {
 
   /**
    * Valida y crea un nuevo producto en el catálogo.
-   * @param {object} datos - { nombre, precio, categoria_id, descripcion, imagen_url, disponible }
+   * @param {object} datos - { nombre, precio, categoria_id, descripcion, imagen_url, disponible, permite_borde_relleno, precio_borde_relleno }
+   * @param {Array} categorias - Lista de categorías para detectar si es pizza.
    * @returns {Promise<object>}
    */
-  async crearProducto(datos) {
+  async crearProducto(datos, categorias = []) {
     if (!datos.nombre || !datos.nombre.trim()) {
       throw new Error('El nombre del plato es obligatorio');
     }
@@ -112,11 +217,24 @@ class ProductService {
       throw new Error('Debes seleccionar una categoría para el plato');
     }
 
+    const esPizza = this.esProductoPizza(datos, categorias);
+    const permiteBorde =
+      datos.permite_borde_relleno !== undefined
+        ? Boolean(datos.permite_borde_relleno)
+        : esPizza;
+
+    const descripcionSerializada = this.serializarDescripcionConBorde(
+      datos.descripcion,
+      permiteBorde,
+      datos.precio_borde_relleno ?? PRECIO_BORDE_CATUPIRY_DEFAULT,
+      esPizza
+    );
+
     const payload = {
       nombre: datos.nombre.trim(),
       precio: Math.round(precioNum),
       categoria_id: datos.categoria_id,
-      descripcion: datos.descripcion?.trim() || null,
+      descripcion: descripcionSerializada,
       imagen_url: datos.imagen_url?.trim() || null,
       disponible: datos.disponible !== false,
     };
@@ -128,9 +246,10 @@ class ProductService {
    * Valida y actualiza los datos de un plato existente.
    * @param {string|number} id
    * @param {object} datos
+   * @param {Array} categorias
    * @returns {Promise<object>}
    */
-  async actualizarProducto(id, datos) {
+  async actualizarProducto(id, datos, categorias = []) {
     if (!id) throw new Error('Se requiere el ID del plato');
 
     if (!datos.nombre || !datos.nombre.trim()) {
@@ -146,16 +265,60 @@ class ProductService {
       throw new Error('Debes seleccionar una categoría válida');
     }
 
+    const esPizza = this.esProductoPizza(datos, categorias);
+    const permiteBorde =
+      datos.permite_borde_relleno !== undefined
+        ? Boolean(datos.permite_borde_relleno)
+        : esPizza;
+
+    const descripcionSerializada = this.serializarDescripcionConBorde(
+      datos.descripcion,
+      permiteBorde,
+      datos.precio_borde_relleno ?? PRECIO_BORDE_CATUPIRY_DEFAULT,
+      esPizza
+    );
+
     const payload = {
       nombre: datos.nombre.trim(),
       precio: Math.round(precioNum),
       categoria_id: datos.categoria_id,
-      descripcion: datos.descripcion?.trim() || null,
+      descripcion: descripcionSerializada,
       imagen_url: datos.imagen_url?.trim() || null,
       disponible: datos.disponible !== false,
     };
 
     return await productoRepository.actualizarProducto(id, payload);
+  }
+
+  /**
+   * Actualiza el precio adicional del Borde Relleno de Catupiry en todas las pizzas habilitadas.
+   */
+  async actualizarPrecioBordeGlobal(productos = [], categorias = [], nuevoPrecioBorde) {
+    const monto = Number(nuevoPrecioBorde);
+    if (isNaN(monto) || monto <= 0) {
+      throw new Error('El precio adicional del borde debe ser un número mayor a 0');
+    }
+    const precioFinal = Math.round(monto);
+
+    const pizzas = productos.filter(
+      (p) => p.permite_borde_relleno || this.esProductoPizza(p, categorias)
+    );
+
+    await Promise.all(
+      pizzas.map((pizza) => {
+        const nuevaDesc = this.serializarDescripcionConBorde(
+          pizza.descripcion,
+          true,
+          precioFinal,
+          true
+        );
+        return productoRepository.actualizarProducto(pizza.id, {
+          descripcion: nuevaDesc,
+        });
+      })
+    );
+
+    return precioFinal;
   }
 
   /**

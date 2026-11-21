@@ -77,6 +77,14 @@ class OrderService {
       telefono: telefono?.trim() || null,
       direccion: direccion?.trim() || null,
       ubicacionUrl: ubicacionUrl?.trim() || null,
+      detallesItems: carrito.map((item) => ({
+        producto_id: item.producto.id,
+        cantidad: item.cantidad,
+        precio: item.producto.precio,
+        conBordeRelleno: Boolean(item.producto.conBordeRelleno),
+        precioBorde: Number(item.producto.precioBorde || 0),
+        nombreMostrar: item.producto.nombre,
+      })),
     };
 
     const pedidoData = {
@@ -149,6 +157,50 @@ class OrderService {
       direccion,
       ubicacionUrl,
       mapsUrl,
+      detallesItems: Array.isArray(parsed.detallesItems) ? parsed.detallesItems : [],
+    };
+  }
+
+  /**
+   * Obtiene el nombre y metadatos de variante (ej. Borde Catupiry) de una línea de detalle_pedido.
+   */
+  obtenerInfoDetalle(pedido, detalle, index = 0) {
+    const nombreBase = detalle?.productos?.nombre || 'Producto';
+    const info = this.extraerDatosEntrega(pedido);
+    const itemsMeta = info.detallesItems || [];
+
+    const porIndice = itemsMeta[index];
+    if (
+      porIndice &&
+      Number(porIndice.precio) === Number(detalle?.precio) &&
+      Number(porIndice.cantidad) === Number(detalle?.cantidad)
+    ) {
+      return {
+        nombreBase,
+        conBordeRelleno: Boolean(porIndice.conBordeRelleno),
+        etiquetaBorde: porIndice.conBordeRelleno ? 'Borde Catupiry' : null,
+      };
+    }
+
+    const coincidencia = itemsMeta.find(
+      (m) =>
+        m.conBordeRelleno &&
+        Number(m.precio) === Number(detalle?.precio) &&
+        Number(m.cantidad) === Number(detalle?.cantidad)
+    );
+
+    if (coincidencia) {
+      return {
+        nombreBase,
+        conBordeRelleno: true,
+        etiquetaBorde: 'Borde Catupiry',
+      };
+    }
+
+    return {
+      nombreBase,
+      conBordeRelleno: false,
+      etiquetaBorde: null,
     };
   }
 

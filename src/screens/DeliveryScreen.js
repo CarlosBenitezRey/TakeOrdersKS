@@ -307,16 +307,28 @@ export default function DeliveryScreen({
         {/* Productos del pedido */}
         <View style={styles.itemsSection}>
           <Text style={styles.fieldLabel}>PRODUCTOS DEL PEDIDO</Text>
-          {item.detalle_pedido?.map((detalle, index) => (
-            <View key={index} style={styles.itemRow}>
-              <Text style={[styles.itemQty, isMobile && styles.itemQtyMobile]}>
-                {detalle.cantidad}x
-              </Text>
-              <Text style={[styles.itemName, isMobile && styles.itemNameMobile]}>
-                {detalle.productos?.nombre}
-              </Text>
-            </View>
-          ))}
+          {item.detalle_pedido?.map((detalle, index) => {
+            const infoDetalle = orderService.obtenerInfoDetalle(item, detalle, index);
+            return (
+              <View key={index} style={styles.itemRow}>
+                <Text style={[styles.itemQty, isMobile && styles.itemQtyMobile]}>
+                  {detalle.cantidad}x
+                </Text>
+                <View style={styles.itemNameWrapper}>
+                  <Text style={[styles.itemName, isMobile && styles.itemNameMobile]}>
+                    {infoDetalle.nombreBase}
+                  </Text>
+                  {infoDetalle.conBordeRelleno ? (
+                    <View style={styles.bordeDeliveryBadge}>
+                      <Text style={styles.bordeDeliveryBadgeText}>
+                        BORDE CATUPIRY
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
         </View>
 
         {item.notas ? (
@@ -999,14 +1011,34 @@ const styles = StyleSheet.create({
     fontSize: 14,
     width: 32,
   },
+  itemNameWrapper: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   itemName: {
     fontSize: 15,
     fontWeight: '600',
     color: POS_COLORS.ink,
-    flex: 1,
   },
   itemNameMobile: {
     fontSize: 14,
+  },
+  bordeDeliveryBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: POS_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#C7DDCE',
+  },
+  bordeDeliveryBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: POS_COLORS.primaryDark,
+    letterSpacing: 0.3,
   },
   notasBox: {
     backgroundColor: 'rgba(245, 158, 11, 0.1)',
