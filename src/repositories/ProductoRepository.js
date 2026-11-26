@@ -70,7 +70,7 @@ class ProductoRepository {
 
   /**
    * Inserta un nuevo producto en la base de datos.
-   * @param {object} productoData - { nombre, precio, categoria_id, descripcion, imagen_url, disponible }
+   * @param {object} productoData - { nombre, precio, categoria_id, descripcion, image_key, imagen_url, disponible }
    * @returns {Promise<object>} Producto recién creado.
    */
   async crearProducto(productoData) {

@@ -135,6 +135,7 @@ class BalanceService {
     let ventasEfectivo = 0;
     let ventasTarjeta = 0;
     let ventasTransferencia = 0;
+    let ventasQr = 0;
     let ventasPendiente = 0;
 
     pedidos.forEach((p) => {
@@ -143,6 +144,7 @@ class BalanceService {
       if (metodo === 'efectivo') ventasEfectivo += monto;
       else if (metodo === 'tarjeta') ventasTarjeta += monto;
       else if (metodo === 'transferencia') ventasTransferencia += monto;
+      else if (metodo === 'qr') ventasQr += monto;
       else ventasPendiente += monto;
     });
 
@@ -157,7 +159,7 @@ class BalanceService {
 
     const totalSalidasEfectivo = salidasEfectivoSalarios + salidasEfectivoProveedores;
     const saldoEsperadoCajaFisica = ventasEfectivo - totalSalidasEfectivo;
-    const totalCobrosElectronicos = ventasTarjeta + ventasTransferencia;
+    const totalCobrosElectronicos = ventasTarjeta + ventasTransferencia + ventasQr;
 
     // 6. TOP 5 PRODUCTOS MÁS VENDIDOS
     const conteoProductos = {};
@@ -206,6 +208,7 @@ class BalanceService {
         totalCobrosElectronicos,
         ventasTarjeta,
         ventasTransferencia,
+        ventasQr,
         ventasPendiente,
       },
       topProductos,

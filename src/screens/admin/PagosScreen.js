@@ -21,6 +21,7 @@ import pagoService, {
 import proveedorService, { CATEGORIAS_PROVEEDOR } from '../../services/ProveedorService';
 import empleadoService, { ROLES_DISPONIBLES } from '../../services/EmpleadoService';
 import productService from '../../services/ProductService';
+import { getRoleCode, getRoleLabel } from '../../config/roles';
 import {
   COLORS,
   POS_COLORS,
@@ -28,6 +29,7 @@ import {
   BORDER_RADIUS,
   TYPOGRAPHY,
 } from '../../theme/theme';
+import { PRODUCT_CONFIG } from '../../config/productConfig';
 import PremiumLoader from '../../components/PremiumLoader';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
@@ -35,15 +37,21 @@ const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 const ROL_COLORES = {
   cajero: { bg: POS_COLORS.primarySoft, text: POS_COLORS.primaryDark },
   cocinero: { bg: 'rgba(242, 169, 59, 0.16)', text: '#B87414' },
+  delivery: { bg: 'rgba(3, 105, 161, 0.14)', text: '#0369A1' },
   mozo: { bg: 'rgba(90, 152, 112, 0.16)', text: POS_COLORS.primary },
   supervisor: { bg: 'rgba(53, 106, 75, 0.14)', text: POS_COLORS.primaryDark },
   admin: { bg: POS_COLORS.primarySoft, text: POS_COLORS.primaryDark },
   superadmin: { bg: POS_COLORS.primarySoft, text: POS_COLORS.primaryDark },
 };
 
-export default function PagosScreen({ userProfile, onClose }) {
+export default function PagosScreen({
+  userProfile,
+  onClose,
+  initialTab = 'salarios',
+  initialModal = null,
+}) {
   // Tab activo: 'salarios' | 'proveedores'
-  const [activeTab, setActiveTab] = useState('salarios');
+  const [activeTab, setActiveTab] = useState(initialTab || 'salarios');
 
   // Datos principales
   const [pagosSalarios, setPagosSalarios] = useState([]);
@@ -85,8 +93,17 @@ export default function PagosScreen({ userProfile, onClose }) {
     sucursalId: userProfile?.sucursal_id || null,
   });
 
-  const [isModalGastoVisible, setIsModalGastoVisible] = useState(false);
+  const [isModalGastoVisible, setIsModalGastoVisible] = useState(
+    initialModal === 'gasto'
+  );
   const [savingGasto, setSavingGasto] = useState(false);
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+    if (initialModal === 'gasto') setIsModalGastoVisible(true);
+    if (initialModal === 'proveedor') setIsModalProveedorVisible(true);
+    if (initialModal === 'salario') setIsModalSalarioVisible(true);
+  }, [initialTab, initialModal]);
   const [formGasto, setFormGasto] = useState({
     proveedorId: '',
     concepto: '',
@@ -255,7 +272,10 @@ export default function PagosScreen({ userProfile, onClose }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={POS_COLORS.canvas} />
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor={PRODUCT_CONFIG.branding.primaryDark}
+      />
 
       {/* ── HEADER ─────────────────────────────────────────────────────────── */}
       <View style={styles.header}>
@@ -317,7 +337,7 @@ export default function PagosScreen({ userProfile, onClose }) {
                     selectedSucursalId === suc.id && styles.sucursalPillTextActive,
                   ]}
                 >
-                  📍 {suc.nombre}
+                  {suc.nombre}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -332,7 +352,7 @@ export default function PagosScreen({ userProfile, onClose }) {
           onPress={() => setActiveTab('salarios')}
         >
           <Text style={[styles.tabButtonText, activeTab === 'salarios' && styles.tabButtonTextActive]}>
-            💼 Salarios ({pagosSalarios.length})
+            Salarios ({pagosSalarios.length})
           </Text>
         </TouchableOpacity>
 
@@ -341,7 +361,7 @@ export default function PagosScreen({ userProfile, onClose }) {
           onPress={() => setActiveTab('proveedores')}
         >
           <Text style={[styles.tabButtonText, activeTab === 'proveedores' && styles.tabButtonTextActive]}>
-            🚚 Proveedores & Gastos ({pagosProveedores.length})
+            Proveedores & Gastos ({pagosProveedores.length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -393,7 +413,6 @@ export default function PagosScreen({ userProfile, onClose }) {
 
           {pagosSalarios.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>💳</Text>
               <Text style={styles.emptyTitle}>Sin pagos de salarios</Text>
               <Text style={styles.emptySub}>
                 Aún no has registrado pagos de nómina para esta sucursal.
@@ -405,14 +424,15 @@ export default function PagosScreen({ userProfile, onClose }) {
               keyExtractor={(item) => String(item.id)}
               contentContainerStyle={styles.listContent}
               renderItem={({ item }) => {
-                const rol = item.empleados?.rol || 'cajero';
-                const rolColor = ROL_COLORES[rol] || ROL_COLORES.cajero;
+                const rolCode = getRoleCode(item.empleados);
+                const rolLabel = getRoleLabel(item.empleados);
+                const rolColor = ROL_COLORES[rolCode] || ROL_COLORES.cajero;
                 return (
                   <View style={styles.cardItem}>
                     <View style={styles.cardHeader}>
                       <View style={styles.avatarCircle}>
                         <Text style={styles.avatarText}>
-                          {item.empleados?.nombre?.charAt(0).toUpperCase() || '👤'}
+                          {item.empleados?.nombre?.charAt(0).toUpperCase() || '?'}
                         </Text>
                       </View>
                       <View style={{ flex: 1 }}>
@@ -422,12 +442,12 @@ export default function PagosScreen({ userProfile, onClose }) {
                         <View style={styles.metaRow}>
                           <View style={[styles.badge, { backgroundColor: rolColor.bg }]}>
                             <Text style={[styles.badgeText, { color: rolColor.text }]}>
-                              {rol.toUpperCase()}
+                              {rolLabel.toUpperCase()}
                             </Text>
                           </View>
                           {item.empleados?.sucursales?.nombre && (
                             <Text style={styles.metaText}>
-                              📍 {item.empleados.sucursales.nombre}
+                              {item.empleados.sucursales.nombre}
                             </Text>
                           )}
                         </View>
@@ -441,11 +461,11 @@ export default function PagosScreen({ userProfile, onClose }) {
 
                     <View style={styles.cardFooter}>
                       <Text style={styles.footerInfo}>
-                        📅 {item.fecha_pago} · 💳 {item.metodo_pago?.toUpperCase()}
+                        Fecha: {item.fecha_pago} · {item.metodo_pago?.toUpperCase()}
                       </Text>
                       {item.notas ? (
                         <Text style={styles.notesText} numberOfLines={1}>
-                          📝 {item.notas}
+                          Nota: {item.notas}
                         </Text>
                       ) : null}
                       <TouchableOpacity
@@ -458,7 +478,7 @@ export default function PagosScreen({ userProfile, onClose }) {
                           })
                         }
                       >
-                        <Text style={styles.deleteMiniBtnText}>🗑️</Text>
+                        <Text style={styles.deleteMiniBtnText}>Eliminar</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -519,7 +539,6 @@ export default function PagosScreen({ userProfile, onClose }) {
 
           {pagosProveedoresFiltrados.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>🚚</Text>
               <Text style={styles.emptyTitle}>Sin gastos registrados</Text>
               <Text style={styles.emptySub}>
                 Registra compras de mercaderías e insumos para tus locales.
@@ -576,8 +595,8 @@ export default function PagosScreen({ userProfile, onClose }) {
 
                     <View style={styles.cardFooter}>
                       <Text style={styles.footerInfo}>
-                        📅 {item.fecha} · 💳 {item.metodo_pago?.toUpperCase()}
-                        {item.sucursales?.nombre ? ` · 📍 ${item.sucursales.nombre}` : ''}
+                        Fecha: {item.fecha} · {item.metodo_pago?.toUpperCase()}
+                        {item.sucursales?.nombre ? ` · ${item.sucursales.nombre}` : ''}
                       </Text>
 
                       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -586,7 +605,7 @@ export default function PagosScreen({ userProfile, onClose }) {
                             style={styles.payNowBtn}
                             onPress={() => handleMarcarPagado(item.id)}
                           >
-                            <Text style={styles.payNowBtnText}>✓ Marcar Pagado</Text>
+                            <Text style={styles.payNowBtnText}>Marcar Pagado</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -599,7 +618,7 @@ export default function PagosScreen({ userProfile, onClose }) {
                             })
                           }
                         >
-                          <Text style={styles.deleteMiniBtnText}>🗑️</Text>
+                          <Text style={styles.deleteMiniBtnText}>Eliminar</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -630,6 +649,19 @@ export default function PagosScreen({ userProfile, onClose }) {
               </TouchableOpacity>
             </View>
 
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBar,
+                  statusMessage.type === 'error'
+                    ? styles.statusBarError
+                    : styles.statusBarSuccess,
+                ]}
+              >
+                <Text style={styles.statusBarText}>{statusMessage.text}</Text>
+              </View>
+            )}
+
             <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
               {/* Selector de empleado */}
               <Text style={styles.fieldLabel}>Seleccionar Empleado *</Text>
@@ -651,7 +683,7 @@ export default function PagosScreen({ userProfile, onClose }) {
                           isSelected && styles.selectorPillTextSelected,
                         ]}
                       >
-                        {emp.nombre} ({emp.rol})
+                        {emp.nombre} ({getRoleLabel(emp)})
                       </Text>
                     </TouchableOpacity>
                   );
@@ -777,6 +809,19 @@ export default function PagosScreen({ userProfile, onClose }) {
               </TouchableOpacity>
             </View>
 
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBar,
+                  statusMessage.type === 'error'
+                    ? styles.statusBarError
+                    : styles.statusBarSuccess,
+                ]}
+              >
+                <Text style={styles.statusBarText}>{statusMessage.text}</Text>
+              </View>
+            )}
+
             <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
               <Text style={styles.fieldLabel}>Nombre o Razón Social *</Text>
               <TextInput
@@ -875,12 +920,25 @@ export default function PagosScreen({ userProfile, onClose }) {
               </TouchableOpacity>
             </View>
 
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBar,
+                  statusMessage.type === 'error'
+                    ? styles.statusBarError
+                    : styles.statusBarSuccess,
+                ]}
+              >
+                <Text style={styles.statusBarText}>{statusMessage.text}</Text>
+              </View>
+            )}
+
             <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
               {/* Proveedor */}
               <Text style={styles.fieldLabel}>Seleccionar Proveedor *</Text>
               {proveedores.length === 0 ? (
                 <Text style={styles.warningText}>
-                  ⚠️ No hay proveedores cargados. Da de alta uno primero con el botón "+ Proveedor".
+                  No hay proveedores cargados. Da de alta uno primero con el botón "+ Proveedor".
                 </Text>
               ) : (
                 <View style={styles.selectorGrid}>
@@ -1062,36 +1120,43 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-    backgroundColor: POS_COLORS.surfaceStrong,
+    paddingVertical: 12,
+    backgroundColor: PRODUCT_CONFIG.branding.primaryDark,
+    backgroundImage:
+      'linear-gradient(110deg, #07130D 0%, #183B2A 58%, #244B35 100%)',
     borderBottomWidth: 1,
-    borderBottomColor: POS_COLORS.line,
+    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
+    shadowColor: '#07130D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 7,
   },
   headerTitle: {
-    ...TYPOGRAPHY.h2,
-    fontSize: 18,
-    fontWeight: '900',
-    color: POS_COLORS.ink,
-    letterSpacing: -0.4,
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
   },
   headerSubtitle: {
-    ...TYPOGRAPHY.caption,
-    color: POS_COLORS.muted,
+    fontSize: 13,
     fontWeight: '600',
+    color: 'rgba(232, 242, 235, 0.75)',
+    marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: POS_COLORS.surface,
-    borderWidth: 1,
-    borderColor: POS_COLORS.line,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   closeBtnText: {
-    color: POS_COLORS.muted,
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '700',
   },
   statusBar: {
@@ -1405,10 +1470,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   deleteMiniBtn: {
-    padding: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#F2C4C8',
   },
   deleteMiniBtnText: {
-    fontSize: 14,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#BE123C',
   },
   emptyContainer: {
     flex: 1,

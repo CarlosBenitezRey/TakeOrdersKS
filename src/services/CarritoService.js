@@ -23,40 +23,85 @@ class CarritoService {
   }
 
   /**
-   * Construye la variante de producto para pizzas (borde normal o borde relleno de Catupiry).
+   * Limpia el prefijo "Pizza " o "Pizza de " de un nombre para armar etiquetas "1/2 X + 1/2 Y".
    */
-  crearVariantePizza(producto, conBordeRelleno = false) {
-    if (!producto) return producto;
-    const precioBase = Number(producto.precioBase ?? producto.precio ?? 0);
-    const precioBorde = Number(producto.precio_borde_relleno ?? 10000);
-    const nombreBase = producto.nombreOriginal || producto.nombre;
+  limpiarNombreSabor(nombre = '') {
+    return String(nombre)
+      .replace(/^pizza\s+(de\s+)?/i, '')
+      .trim() || String(nombre).trim();
+  }
 
-    if (!conBordeRelleno) {
-      return {
-        ...producto,
-        id: producto.id,
-        cartKey: `${producto.id}__normal`,
-        nombreOriginal: nombreBase,
-        nombre: nombreBase,
-        precioBase,
-        precio: precioBase,
-        conBordeRelleno: false,
-        precioBorde: 0,
-        bordeLabel: 'Borde normal',
-      };
-    }
+  /**
+   * Construye la variante de producto para pizzas:
+   * - Entera o Mitad y Mitad (2 sabores, tomando como base el de mayor precio).
+   * - Borde normal o Borde relleno de Catupiry (+Gs. adicional sobre el mayor precio).
+   *
+   * @param {object} producto - Pizza principal seleccionada.
+   * @param {boolean|object} opciones - Boolean (conBordeRelleno) u objeto { conBordeRelleno, segundaMitad }.
+   */
+  crearVariantePizza(producto, opciones = false) {
+    if (!producto) return producto;
+
+    const config =
+      typeof opciones === 'boolean'
+        ? { conBordeRelleno: opciones, segundaMitad: null }
+        : opciones || {};
+
+    const conBordeRelleno = Boolean(config.conBordeRelleno);
+    const segundaMitad =
+      config.segundaMitad && config.segundaMitad.id !== producto.id
+        ? config.segundaMitad
+        : null;
+
+    const precio1 = Number(producto.precioBase ?? producto.precio ?? 0);
+    const precio2 = segundaMitad
+      ? Number(segundaMitad.precioBase ?? segundaMitad.precio ?? 0)
+      : 0;
+
+    // El precio base se toma de la pizza con mayor precio entre las seleccionadas
+    const precioBase = Math.max(precio1, precio2);
+
+    const borde1 = Number(producto.precio_borde_relleno ?? 10000);
+    const borde2 = segundaMitad
+      ? Number(segundaMitad.precio_borde_relleno ?? 10000)
+      : 0;
+    const precioBordeUnitario = Math.max(borde1, borde2);
+    const precioBorde = conBordeRelleno ? precioBordeUnitario : 0;
+
+    const nombre1Original = producto.nombreOriginal || producto.nombre;
+    const sabor1 = this.limpiarNombreSabor(nombre1Original);
+    const sabor2 = segundaMitad
+      ? this.limpiarNombreSabor(segundaMitad.nombreOriginal || segundaMitad.nombre)
+      : null;
+
+    const esMitadYMitad = Boolean(segundaMitad);
+    const saboresLabel = esMitadYMitad ? `Mitad ${sabor1} + Mitad ${sabor2}` : null;
+    const nombreBase = esMitadYMitad
+      ? `Pizza Mitad ${sabor1} + Mitad ${sabor2}`
+      : nombre1Original;
+
+    const mitadKey = esMitadYMitad ? `__mitad_${segundaMitad.id}` : '';
+    const bordeKey = conBordeRelleno ? '__borde_catupiry' : '__normal';
+    const cartKey = `${producto.id}${mitadKey}${bordeKey}`;
 
     return {
       ...producto,
       id: producto.id,
-      cartKey: `${producto.id}__borde_catupiry`,
+      cartKey,
+      imagenNombreRef: nombre1Original,
       nombreOriginal: nombreBase,
-      nombre: `${nombreBase} (Borde Catupiry)`,
+      nombre: conBordeRelleno ? `${nombreBase} (Borde Relleno)` : nombreBase,
       precioBase,
       precio: precioBase + precioBorde,
-      conBordeRelleno: true,
+      esMitadYMitad,
+      segundaMitadId: segundaMitad?.id || null,
+      segundaMitadNombre: segundaMitad?.nombre || null,
+      saboresLabel,
+      conBordeRelleno,
       precioBorde,
-      bordeLabel: 'Con borde relleno de Catupiry',
+      bordeLabel: conBordeRelleno
+        ? 'Con borde relleno de Catupiry'
+        : 'Borde normal',
     };
   }
 

@@ -9,7 +9,8 @@ import {
   Platform,
 } from 'react-native';
 import facturaService, { DATOS_EMPRESA } from '../services/FacturaService';
-import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../theme/theme';
+import { COLORS, POS_COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../theme/theme';
+import { PRODUCT_CONFIG } from '../config/productConfig';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 
@@ -301,34 +302,45 @@ export default function TicketFacturaModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+    backgroundColor: 'rgba(7, 19, 13, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.md,
   },
   container: {
-    backgroundColor: COLORS.card,
+    backgroundColor: POS_COLORS.canvas,
     borderRadius: BORDER_RADIUS.lg,
     width: '100%',
     maxWidth: 480,
     maxHeight: '92%',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: POS_COLORS.line,
     overflow: 'hidden',
+    shadowColor: '#07130D',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 24,
+    elevation: 12,
   },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 12,
+    backgroundColor: PRODUCT_CONFIG.branding.primaryDark,
+    backgroundImage:
+      'linear-gradient(110deg, #07130D 0%, #183B2A 58%, #244B35 100%)',
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
   },
   modeSwitcher: {
     flexDirection: 'row',
-    backgroundColor: COLORS.background,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderRadius: BORDER_RADIUS.md,
     padding: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
   modeButton: {
     paddingHorizontal: 12,
@@ -336,23 +348,30 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.sm,
   },
   modeButtonActive: {
-    backgroundColor: COLORS.cardElevated,
+    backgroundColor: POS_COLORS.surfaceStrong,
   },
   modeButtonText: {
     fontSize: 12,
-    color: COLORS.textMuted,
+    color: 'rgba(232, 242, 235, 0.85)',
     fontWeight: '600',
   },
   modeButtonTextActive: {
-    color: COLORS.primary,
+    color: POS_COLORS.primaryDark,
     fontWeight: '800',
   },
   closeBtn: {
-    padding: SPACING.xs,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   closeBtnText: {
-    color: COLORS.textMuted,
-    fontSize: 20,
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '700',
   },
   scrollContent: {
@@ -657,32 +676,34 @@ const styles = StyleSheet.create({
   bottomBar: {
     padding: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: COLORS.card,
+    borderTopColor: POS_COLORS.line,
+    backgroundColor: POS_COLORS.surfaceStrong,
     gap: 8,
   },
   printButton: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: POS_COLORS.primaryDark,
     height: 44,
     borderRadius: BORDER_RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
   printButtonText: {
-    color: COLORS.textLight,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontWeight: '800',
     fontSize: 14,
   },
   doneButton: {
-    backgroundColor: COLORS.cardElevated,
+    backgroundColor: POS_COLORS.surface,
     height: 40,
     borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
     justifyContent: 'center',
     alignItems: 'center',
   },
   doneButtonText: {
-    color: COLORS.text,
-    fontWeight: '600',
+    color: POS_COLORS.ink,
+    fontWeight: '700',
     fontSize: 13,
   },
 });

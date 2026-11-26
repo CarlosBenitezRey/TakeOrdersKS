@@ -151,10 +151,10 @@ export default function CocinaScreen({
     const modalidadLabel = infoEntrega.esDelivery
       ? 'Delivery'
       : infoEntrega.esRetiro
-      ? 'Para retirar'
-      : item.mesa
-      ? `Mesa: ${item.mesa}`
-      : 'En el local';
+        ? 'Para retirar'
+        : item.mesa
+          ? `Mesa: ${item.mesa}`
+          : 'En el local';
 
     return (
       <View style={[styles.pedidoCard, !isPendiente && styles.pedidoCardListo]}>
@@ -239,6 +239,23 @@ export default function CocinaScreen({
                   <Text style={[styles.detalleNombre, { color: textColor }]}>
                     {infoDetalle.nombreBase}
                   </Text>
+                  {infoDetalle.esMitadYMitad ? (
+                    <View
+                      style={[
+                        styles.bordeBadge,
+                        !isPendiente && styles.bordeBadgeListo,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.bordeBadgeText,
+                          !isPendiente && styles.bordeBadgeTextListo,
+                        ]}
+                      >
+                        2 SABORES
+                      </Text>
+                    </View>
+                  ) : null}
                   {infoDetalle.conBordeRelleno ? (
                     <View
                       style={[
@@ -329,24 +346,6 @@ export default function CocinaScreen({
           <Text style={styles.headerSubtitle}>Preparación de pedidos</Text>
         </View>
         <View style={styles.headerActions}>
-          {onNavigateDelivery && (
-            <TouchableOpacity
-              style={[
-                styles.headerActionButton,
-                listosDeliveryCount > 0 && styles.deliveryHeaderButtonActive,
-              ]}
-              onPress={onNavigateDelivery}
-            >
-              <Text
-                style={[
-                  styles.headerActionText,
-                  listosDeliveryCount > 0 && styles.deliveryHeaderTextActive,
-                ]}
-              >
-                Delivery{listosDeliveryCount > 0 ? ` (${listosDeliveryCount})` : ''}
-              </Text>
-            </TouchableOpacity>
-          )}
           {onSwitchView && (
             <TouchableOpacity style={styles.headerActionButton} onPress={onSwitchView}>
               <Text style={styles.headerActionText}>Volver</Text>

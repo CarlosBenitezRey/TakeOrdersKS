@@ -1,15 +1,13 @@
 import empleadoRepository from '../repositories/EmpleadoRepository';
+import {
+  ROLE_IDS,
+  ROLES_CATALOG,
+  resolveRoleId,
+  getRoleCode,
+} from '../config/roles';
 
-// Roles disponibles en el sistema
-export const ROLES_DISPONIBLES = [
-  { label: 'Cajero',     value: 'cajero' },
-  { label: 'Cocinero',   value: 'cocinero' },
-  { label: 'Delivery',   value: 'delivery' },
-  { label: 'Mozo',       value: 'mozo' },
-  { label: 'Supervisor', value: 'supervisor' },
-  { label: 'Admin',      value: 'admin' },
-  { label: 'SuperAdmin', value: 'superadmin' },
-];
+// Roles disponibles en el sistema (con su ID de tabla public.roles)
+export const ROLES_DISPONIBLES = ROLES_CATALOG;
 
 /**
  * EmpleadoService
@@ -17,6 +15,13 @@ export const ROLES_DISPONIBLES = [
  * validaciones, formateo de datos y orquestación del repositorio.
  */
 class EmpleadoService {
+  /**
+   * Obtiene el catálogo de roles desde la tabla `roles`.
+   */
+  async getRolesDisponibles() {
+    return await empleadoRepository.getRoles();
+  }
+
   /**
    * Carga la lista de empleados activos.
    * @param {string|null} sucursalId - Filtrar por sucursal (null = todos).
@@ -68,24 +73,32 @@ class EmpleadoService {
    * @param {object} formData
    * @throws {Error} Si falta el nombre o el rol.
    */
-  _validar({ nombre, rol }) {
+  _validar({ nombre, rolId, rol }) {
     if (!nombre?.trim()) {
       throw new Error('El nombre del empleado es obligatorio');
     }
-    if (!rol?.trim()) {
+    if (!rolId && !rol?.trim()) {
       throw new Error('Debe seleccionar un rol para el empleado');
     }
   }
 
   /**
    * Construye el objeto limpio para insertar/actualizar en la BD.
+   * Guarda tanto `rol_id` (FK a public.roles) como `rol` (código texto por compatibilidad).
    * @param {object} formData
    * @returns {object}
    */
-  _formatear({ nombre, rol, sucursalId, sueldoBase, telefono, fechaIngreso }) {
+  _formatear({ nombre, rolId, rol, sucursalId, sueldoBase, telefono, fechaIngreso }) {
+    const resolvedRolId = resolveRoleId(
+      { rol_id: rolId, rol },
+      ROLE_IDS.CAJERO
+    );
+    const resolvedRolCode = getRoleCode(resolvedRolId);
+
     return {
       nombre:        nombre.trim(),
-      rol:           rol.trim(),
+      rol_id:        resolvedRolId,
+      rol:           resolvedRolCode,
       sucursal_id:   sucursalId || null,
       sueldo_base:   sueldoBase ? parseInt(String(sueldoBase).replace(/\D/g, ''), 10) : 0,
       telefono:      telefono?.trim() || null,

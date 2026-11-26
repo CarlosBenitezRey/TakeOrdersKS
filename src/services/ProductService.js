@@ -235,6 +235,7 @@ class ProductService {
       precio: Math.round(precioNum),
       categoria_id: datos.categoria_id,
       descripcion: descripcionSerializada,
+      image_key: datos.image_key?.trim() || null,
       imagen_url: datos.imagen_url?.trim() || null,
       disponible: datos.disponible !== false,
     };
@@ -283,6 +284,7 @@ class ProductService {
       precio: Math.round(precioNum),
       categoria_id: datos.categoria_id,
       descripcion: descripcionSerializada,
+      image_key: datos.image_key?.trim() || null,
       imagen_url: datos.imagen_url?.trim() || null,
       disponible: datos.disponible !== false,
     };

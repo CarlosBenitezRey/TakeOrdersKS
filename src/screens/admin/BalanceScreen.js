@@ -12,6 +12,7 @@ import {
   Image,
   Animated,
   Easing,
+  useWindowDimensions,
 } from 'react-native';
 import balanceService from '../../services/BalanceService';
 import productService from '../../services/ProductService';
@@ -25,6 +26,8 @@ import {
   TYPOGRAPHY,
 } from '../../theme/theme';
 import { APP_ICONS } from '../../theme/assets';
+import { PRODUCT_CONFIG } from '../../config/productConfig';
+import { getRoleLabel } from '../../config/roles';
 import PersonalScreen from './PersonalScreen';
 import PagosScreen from './PagosScreen';
 import FacturasScreen from './FacturasScreen';
@@ -39,10 +42,17 @@ const PERIODOS = [
   { id: 'historico', label: 'Histórico' },
 ];
 
-export default function BalanceScreen({ userProfile, onClose }) {
+export default function BalanceScreen({
+  userProfile,
+  onClose,
+  initialTab = 'estado_resultados',
+}) {
+  const { width: windowWidth } = useWindowDimensions();
+  const isMobile = windowWidth < 600;
+
   const [balance, setBalance] = useState(null);
   const [periodo, setPeriodo] = useState('mes');
-  const [activeTab, setActiveTab] = useState('estado_resultados'); // 'estado_resultados' | 'arqueo_caja' | 'ventas_productos'
+  const [activeTab, setActiveTab] = useState(initialTab || 'estado_resultados'); // 'estado_resultados' | 'arqueo_caja' | 'ventas_productos'
   const [sucursales, setSucursales] = useState([]);
   const [selectedSucursalId, setSelectedSucursalId] = useState(
     userProfile?.sucursal_id || 'all'
@@ -54,9 +64,17 @@ export default function BalanceScreen({ userProfile, onClose }) {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [drawerActiveTab, setDrawerActiveTab] = useState('finanzas');
   const [isPersonalVisible, setIsPersonalVisible] = useState(false);
+  const [personalInitialOpenForm, setPersonalInitialOpenForm] = useState(false);
   const [isPagosVisible, setIsPagosVisible] = useState(false);
+  const [pagosInitialTab, setPagosInitialTab] = useState('salarios');
+  const [pagosInitialModal, setPagosInitialModal] = useState(null);
   const [isFacturasVisible, setIsFacturasVisible] = useState(false);
   const [isCmsVisible, setIsCmsVisible] = useState(false);
+  const [cmsInitialTab, setCmsInitialTab] = useState('platos');
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   const drawerSlideAnim = useRef(new Animated.Value(500)).current;
   const drawerBackdropAnim = useRef(new Animated.Value(0)).current;
@@ -205,25 +223,38 @@ export default function BalanceScreen({ userProfile, onClose }) {
       submenu: {
         mainTitle: 'Gestión de Personal',
         mainAction: () => {
-          closeDrawer(() => setIsPersonalVisible(true));
+          closeDrawer(() => {
+            setPersonalInitialOpenForm(false);
+            setIsPersonalVisible(true);
+          });
         },
         items: [
           {
             label: 'Plantel de Empleados',
             action: () => {
-              closeDrawer(() => setIsPersonalVisible(true));
+              closeDrawer(() => {
+                setPersonalInitialOpenForm(false);
+                setIsPersonalVisible(true);
+              });
             },
           },
           {
             label: 'Registrar Empleado',
             action: () => {
-              closeDrawer(() => setIsPersonalVisible(true));
+              closeDrawer(() => {
+                setPersonalInitialOpenForm(true);
+                setIsPersonalVisible(true);
+              });
             },
           },
           {
             label: 'Control de Salarios',
             action: () => {
-              closeDrawer(() => setIsPersonalVisible(true));
+              closeDrawer(() => {
+                setPagosInitialTab('salarios');
+                setPagosInitialModal(null);
+                setIsPagosVisible(true);
+              });
             },
           },
         ],
@@ -236,7 +267,11 @@ export default function BalanceScreen({ userProfile, onClose }) {
       submenu: {
         mainTitle: 'Pagos y Proveedores',
         mainAction: () => {
-          closeDrawer(() => setIsPagosVisible(true));
+          closeDrawer(() => {
+            setPagosInitialTab('proveedores');
+            setPagosInitialModal(null);
+            setIsPagosVisible(true);
+          });
         },
         items: [
           {
@@ -248,13 +283,21 @@ export default function BalanceScreen({ userProfile, onClose }) {
           {
             label: 'Directorio de Proveedores',
             action: () => {
-              closeDrawer(() => setIsPagosVisible(true));
+              closeDrawer(() => {
+                setPagosInitialTab('proveedores');
+                setPagosInitialModal(null);
+                setIsPagosVisible(true);
+              });
             },
           },
           {
             label: 'Registro de Gastos',
             action: () => {
-              closeDrawer(() => setIsPagosVisible(true));
+              closeDrawer(() => {
+                setPagosInitialTab('proveedores');
+                setPagosInitialModal('gasto');
+                setIsPagosVisible(true);
+              });
             },
           },
         ],
@@ -267,25 +310,28 @@ export default function BalanceScreen({ userProfile, onClose }) {
       submenu: {
         mainTitle: 'CMS Menú y Precios',
         mainAction: () => {
-          closeDrawer(() => setIsCmsVisible(true));
+          closeDrawer(() => {
+            setCmsInitialTab('platos');
+            setIsCmsVisible(true);
+          });
         },
         items: [
           {
-            label: 'Modificar Platos y Precios',
+            label: 'Modificar Productos y Precios',
             action: () => {
-              closeDrawer(() => setIsCmsVisible(true));
+              closeDrawer(() => {
+                setCmsInitialTab('platos');
+                setIsCmsVisible(true);
+              });
             },
           },
           {
             label: 'Administrar Categorías',
             action: () => {
-              closeDrawer(() => setIsCmsVisible(true));
-            },
-          },
-          {
-            label: 'Control de Disponibilidad',
-            action: () => {
-              closeDrawer(() => setIsCmsVisible(true));
+              closeDrawer(() => {
+                setCmsInitialTab('categorias');
+                setIsCmsVisible(true);
+              });
             },
           },
         ],
@@ -297,7 +343,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
       icon: APP_ICONS.admin,
       submenu: {
         mainTitle: userProfile?.nombre || 'Mi Perfil',
-        mainSubtitle: userProfile?.rol?.toUpperCase() || 'ADMIN',
+        mainSubtitle: getRoleLabel(userProfile).toUpperCase(),
         mainAction: null,
         items: [
           {
@@ -330,21 +376,29 @@ export default function BalanceScreen({ userProfile, onClose }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={POS_COLORS.canvas} />
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor={PRODUCT_CONFIG.branding.primaryDark}
+      />
 
       {/* ─── Encabezado ──────────────────────────────────────────────────────── */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Balance & Finanzas</Text>
-          <Text style={styles.headerSubtitle}>
+      <View style={[styles.header, isMobile && styles.headerMobile]}>
+        <View style={styles.headerTextContainer}>
+          <Text style={[styles.headerTitle, isMobile && styles.headerTitleMobile]}>
+            Balance & Finanzas
+          </Text>
+          <Text
+            style={styles.headerSubtitle}
+            numberOfLines={isMobile ? 2 : 1}
+          >
             {onClose
               ? 'Control integral de ingresos, egresos y utilidades'
-              : `${userProfile?.nombre || 'Admin'} (${userProfile?.rol || 'admin'})`}
+              : `${userProfile?.nombre || 'Admin'} (${getRoleLabel(userProfile)})`}
           </Text>
         </View>
         {onClose ? (
-          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <Text style={styles.closeButtonText}>✕ Cerrar</Text>
+          <TouchableOpacity style={styles.btnCerrar} onPress={onClose}>
+            <Text style={styles.btnCerrarText}>✕</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity style={styles.menuButton} onPress={openDrawer}>
@@ -354,12 +408,13 @@ export default function BalanceScreen({ userProfile, onClose }) {
       </View>
 
       {/* ─── Selector de Período ─────────────────────────────────────────────── */}
-      <View style={styles.periodosContainer}>
+      <View style={[styles.periodosContainer, isMobile && styles.periodosContainerMobile]}>
         {PERIODOS.map((p) => (
           <TouchableOpacity
             key={p.id}
             style={[
               styles.periodoChip,
+              isMobile && styles.periodoChipMobile,
               periodo === p.id && styles.periodoChipActive,
             ]}
             onPress={() => setPeriodo(p.id)}
@@ -369,6 +424,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
                 styles.periodoChipText,
                 periodo === p.id && styles.periodoChipTextActive,
               ]}
+              numberOfLines={1}
             >
               {p.label}
             </Text>
@@ -431,12 +487,17 @@ export default function BalanceScreen({ userProfile, onClose }) {
           contentContainerStyle={{ paddingBottom: 50 }}
         >
           {/* ─── 4 Tarjetas KPI Principales ─────────────────────────────────── */}
-          <View style={styles.kpiGrid}>
+          <View style={[styles.kpiGrid, isMobile && styles.kpiGridMobile]}>
             {/* 1. Ingresos */}
-            <View style={[styles.kpiCard, styles.kpiCardIngresos]}>
+            <View
+              style={[
+                styles.kpiCard,
+                isMobile && styles.kpiCardMobile,
+                styles.kpiCardIngresos,
+              ]}
+            >
               <View style={styles.kpiHeader}>
                 <Text style={styles.kpiLabel}>INGRESOS (VENTAS)</Text>
-                <Text style={styles.kpiIcon}>📈</Text>
               </View>
               <Text style={[styles.kpiValue, { color: '#10B981' }]}>
                 Gs. {formatPrice(kpis.ingresosTotales)}
@@ -447,10 +508,15 @@ export default function BalanceScreen({ userProfile, onClose }) {
             </View>
 
             {/* 2. Egresos */}
-            <View style={[styles.kpiCard, styles.kpiCardEgresos]}>
+            <View
+              style={[
+                styles.kpiCard,
+                isMobile && styles.kpiCardMobile,
+                styles.kpiCardEgresos,
+              ]}
+            >
               <View style={styles.kpiHeader}>
                 <Text style={styles.kpiLabel}>EGRESOS TOTALES</Text>
-                <Text style={styles.kpiIcon}>📉</Text>
               </View>
               <Text style={[styles.kpiValue, { color: '#EF4444' }]}>
                 Gs. {formatPrice(kpis.totalEgresos)}
@@ -462,6 +528,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
             <View
               style={[
                 styles.kpiCard,
+                isMobile && styles.kpiCardMobile,
                 esGanancia ? styles.kpiCardUtilidadPos : styles.kpiCardUtilidadNeg,
               ]}
             >
@@ -499,10 +566,15 @@ export default function BalanceScreen({ userProfile, onClose }) {
             </View>
 
             {/* 4. Ticket Promedio */}
-            <View style={[styles.kpiCard, styles.kpiCardPromedio]}>
+            <View
+              style={[
+                styles.kpiCard,
+                isMobile && styles.kpiCardMobile,
+                styles.kpiCardPromedio,
+              ]}
+            >
               <View style={styles.kpiHeader}>
                 <Text style={styles.kpiLabel}>TICKET PROMEDIO</Text>
-                <Text style={styles.kpiIcon}>🧾</Text>
               </View>
               <Text style={[styles.kpiValue, { color: '#F59E0B' }]}>
                 Gs. {formatPrice(kpis.ticketPromedio)}
@@ -512,10 +584,11 @@ export default function BalanceScreen({ userProfile, onClose }) {
           </View>
 
           {/* ─── Pestañas de Navegación ────────────────────────────────────── */}
-          <View style={styles.tabContainer}>
+          <View style={[styles.tabContainer, isMobile && styles.tabContainerMobile]}>
             <TouchableOpacity
               style={[
                 styles.tabButton,
+                isMobile && styles.tabButtonMobile,
                 activeTab === 'estado_resultados' && styles.tabButtonActive,
               ]}
               onPress={() => setActiveTab('estado_resultados')}
@@ -523,16 +596,19 @@ export default function BalanceScreen({ userProfile, onClose }) {
               <Text
                 style={[
                   styles.tabButtonText,
+                  isMobile && styles.tabButtonTextMobile,
                   activeTab === 'estado_resultados' && styles.tabButtonTextActive,
                 ]}
+                numberOfLines={1}
               >
-                📊 Estado de Resultados
+                Resultados
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[
                 styles.tabButton,
+                isMobile && styles.tabButtonMobile,
                 activeTab === 'arqueo_caja' && styles.tabButtonActive,
               ]}
               onPress={() => setActiveTab('arqueo_caja')}
@@ -540,16 +616,19 @@ export default function BalanceScreen({ userProfile, onClose }) {
               <Text
                 style={[
                   styles.tabButtonText,
+                  isMobile && styles.tabButtonTextMobile,
                   activeTab === 'arqueo_caja' && styles.tabButtonTextActive,
                 ]}
+                numberOfLines={1}
               >
-                💵 Arqueo de Caja
+                Arqueo de Caja
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[
                 styles.tabButton,
+                isMobile && styles.tabButtonMobile,
                 activeTab === 'ventas_productos' && styles.tabButtonActive,
               ]}
               onPress={() => setActiveTab('ventas_productos')}
@@ -557,10 +636,12 @@ export default function BalanceScreen({ userProfile, onClose }) {
               <Text
                 style={[
                   styles.tabButtonText,
+                  isMobile && styles.tabButtonTextMobile,
                   activeTab === 'ventas_productos' && styles.tabButtonTextActive,
                 ]}
+                numberOfLines={1}
               >
-                🍔 Ventas & Top
+                Ventas & Top
               </Text>
             </TouchableOpacity>
           </View>
@@ -659,7 +740,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
 
                 {/* Egresos: Nómina */}
                 <View style={styles.desgloseRow}>
-                  <View>
+                  <View style={styles.desgloseTextCol}>
                     <Text style={styles.desgloseLabel}>
                       (-) Salarios y Nómina de Personal
                     </Text>
@@ -674,7 +755,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
 
                 {/* Egresos: Proveedores */}
                 <View style={styles.desgloseRow}>
-                  <View>
+                  <View style={styles.desgloseTextCol}>
                     <Text style={styles.desgloseLabel}>
                       (-) Compras e Insumos (Proveedores)
                     </Text>
@@ -746,7 +827,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
               {/* Tarjeta de Gaveta de Efectivo Físico */}
               <View style={[styles.card, styles.cardCajaFisica]}>
                 <View style={styles.cardHeaderWithBadge}>
-                  <Text style={styles.cardTitle}>💵 Gaveta de Efectivo Físico</Text>
+                  <Text style={styles.cardTitle}>Gaveta de Efectivo Físico</Text>
                   <View style={styles.cajaBadge}>
                     <Text style={styles.cajaBadgeText}>CIERRE EN VIVO</Text>
                   </View>
@@ -799,9 +880,16 @@ export default function BalanceScreen({ userProfile, onClose }) {
                 </View>
 
                 <View style={styles.desgloseRow}>
-                  <Text style={styles.desgloseLabel}>Transferencias / QR Bancario</Text>
+                  <Text style={styles.desgloseLabel}>Transferencias Bancarias</Text>
                   <Text style={[styles.desgloseMonto, { color: '#A78BFA' }]}>
                     Gs. {formatPrice(arqueo.ventasTransferencia)}
+                  </Text>
+                </View>
+
+                <View style={styles.desgloseRow}>
+                  <Text style={styles.desgloseLabel}>Pagos con QR</Text>
+                  <Text style={[styles.desgloseMonto, { color: '#34D399' }]}>
+                    Gs. {formatPrice(arqueo.ventasQr || 0)}
                   </Text>
                 </View>
 
@@ -868,7 +956,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
 
               {/* Últimas Transacciones del Período */}
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>📜 Últimas Transacciones</Text>
+                <Text style={styles.cardTitle}>Últimas Transacciones</Text>
                 {balance?.transaccionesRecientes?.length === 0 ? (
                   <Text style={styles.emptyText}>Sin transacciones</Text>
                 ) : (
@@ -913,7 +1001,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
         onRequestClose={() => closeDrawer()}
       >
         <View style={styles.drawerOverlay}>
-          {/* Fondo oscuro animado */}
+          {/* Fondo oscuro animado + área de clic para cerrar */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -922,27 +1010,31 @@ export default function BalanceScreen({ userProfile, onClose }) {
                 opacity: drawerBackdropAnim,
               },
             ]}
-          />
-
-          {/* Área de clic fuera del cajón para cerrarlo */}
-          <TouchableOpacity
-            style={{ flex: 1 }}
-            activeOpacity={1}
-            onPress={() => closeDrawer()}
-          />
+          >
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              onPress={() => closeDrawer()}
+            />
+          </Animated.View>
 
           <Animated.View
             style={[
               styles.dualDrawerContainer,
+              isMobile && styles.dualDrawerContainerMobile,
               { transform: [{ translateX: drawerSlideAnim }] },
             ]}
           >
             <View style={styles.dualDrawerInner}>
               {/* ── COLUMNA 1: Rail Izquierdo de Categorías ── */}
-              <View style={styles.railColumn}>
+              <View style={[styles.railColumn, isMobile && styles.railColumnMobile]}>
                 <ScrollView
+                  style={styles.railScroll}
                   showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.railScrollContent}
+                  contentContainerStyle={[
+                    styles.railScrollContent,
+                    isMobile && styles.railScrollContentMobile,
+                  ]}
                 >
                   {drawerTabs.map((tab) => {
                     const isSelected = drawerActiveTab === tab.id;
@@ -951,6 +1043,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
                         key={tab.id}
                         style={[
                           styles.railTabItem,
+                          isMobile && styles.railTabItemMobile,
                           isSelected && styles.railTabItemSelected,
                         ]}
                         onPress={() => setDrawerActiveTab(tab.id)}
@@ -960,6 +1053,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
                           source={tab.icon}
                           style={[
                             styles.railTabIcon,
+                            isMobile && styles.railTabIconMobile,
                             { tintColor: isSelected ? POS_COLORS.primaryDark : POS_COLORS.muted },
                           ]}
                           resizeMode="contain"
@@ -967,6 +1061,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
                         <Text
                           style={[
                             styles.railTabLabel,
+                            isMobile && styles.railTabLabelMobile,
                             isSelected && styles.railTabLabelSelected,
                           ]}
                           numberOfLines={1}
@@ -980,21 +1075,27 @@ export default function BalanceScreen({ userProfile, onClose }) {
               </View>
 
               {/* ── COLUMNA 2: Submenú Derecho Contextual ── */}
-              <View style={styles.submenuColumn}>
-                <TouchableOpacity
-                  style={styles.submenuCloseBtn}
-                  onPress={() => closeDrawer()}
-                >
-                  <Text style={styles.submenuCloseText}>✕</Text>
-                </TouchableOpacity>
+              <View style={[styles.submenuColumn, isMobile && styles.submenuColumnMobile]}>
+                <View style={styles.submenuHeaderRow}>
+                  <TouchableOpacity
+                    style={styles.submenuCloseBtn}
+                    onPress={() => closeDrawer()}
+                  >
+                    <Text style={styles.submenuCloseText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
 
                 <ScrollView
+                  style={styles.submenuScroll}
                   showsVerticalScrollIndicator={false}
                   contentContainerStyle={styles.submenuScrollContent}
                 >
                   {/* Botón / Píldora Destacada Principal */}
                   <TouchableOpacity
-                    style={styles.submenuMainPill}
+                    style={[
+                      styles.submenuMainPill,
+                      isMobile && styles.submenuMainPillMobile,
+                    ]}
                     activeOpacity={currentSubmenu.mainAction ? 0.8 : 1}
                     onPress={() => {
                       if (currentSubmenu.mainAction) {
@@ -1002,7 +1103,12 @@ export default function BalanceScreen({ userProfile, onClose }) {
                       }
                     }}
                   >
-                    <Text style={styles.submenuMainPillText}>
+                    <Text
+                      style={[
+                        styles.submenuMainPillText,
+                        isMobile && styles.submenuMainPillTextMobile,
+                      ]}
+                    >
                       {currentSubmenu.mainTitle}
                     </Text>
                     {currentSubmenu.mainSubtitle ? (
@@ -1019,6 +1125,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
                         key={idx}
                         style={[
                           styles.submenuLinkItem,
+                          isMobile && styles.submenuLinkItemMobile,
                           item.danger && styles.submenuLinkItemDanger,
                         ]}
                         activeOpacity={item.action ? 0.65 : 1}
@@ -1029,6 +1136,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
                         <Text
                           style={[
                             styles.submenuLinkText,
+                            isMobile && styles.submenuLinkTextMobile,
                             item.danger && styles.submenuLinkDanger,
                           ]}
                         >
@@ -1050,13 +1158,16 @@ export default function BalanceScreen({ userProfile, onClose }) {
         animationType="slide"
         onRequestClose={() => {
           setIsPersonalVisible(false);
+          setPersonalInitialOpenForm(false);
           cargarDatos();
         }}
       >
         <PersonalScreen
           userProfile={userProfile}
+          initialOpenForm={personalInitialOpenForm}
           onClose={() => {
             setIsPersonalVisible(false);
+            setPersonalInitialOpenForm(false);
             cargarDatos();
           }}
         />
@@ -1068,13 +1179,17 @@ export default function BalanceScreen({ userProfile, onClose }) {
         animationType="slide"
         onRequestClose={() => {
           setIsPagosVisible(false);
+          setPagosInitialModal(null);
           cargarDatos();
         }}
       >
         <PagosScreen
           userProfile={userProfile}
+          initialTab={pagosInitialTab}
+          initialModal={pagosInitialModal}
           onClose={() => {
             setIsPagosVisible(false);
+            setPagosInitialModal(null);
             cargarDatos();
           }}
         />
@@ -1106,6 +1221,7 @@ export default function BalanceScreen({ userProfile, onClose }) {
       >
         <MenuCmsScreen
           userProfile={userProfile}
+          initialTab={cmsInitialTab}
           onClose={() => setIsCmsVisible(false)}
         />
       </Modal>
@@ -1124,40 +1240,60 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-    backgroundColor: POS_COLORS.surfaceStrong,
+    paddingVertical: 12,
+    backgroundColor: PRODUCT_CONFIG.branding.primaryDark,
+    backgroundImage:
+      'linear-gradient(110deg, #07130D 0%, #183B2A 58%, #244B35 100%)',
     borderBottomWidth: 1,
-    borderBottomColor: POS_COLORS.line,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 3,
+    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
+    shadowColor: '#07130D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 7,
+  },
+  headerMobile: {
+    paddingHorizontal: SPACING.sm + 4,
+    paddingVertical: SPACING.sm + 2,
+  },
+  headerTextContainer: {
+    flex: 1,
+    marginRight: SPACING.sm,
   },
   headerTitle: {
-    ...TYPOGRAPHY.h2,
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
+  },
+  headerTitleMobile: {
     fontSize: 18,
-    fontWeight: '900',
-    color: POS_COLORS.ink,
-    letterSpacing: -0.4,
   },
   headerSubtitle: {
-    ...TYPOGRAPHY.caption,
-    color: POS_COLORS.muted,
+    fontSize: 13,
     fontWeight: '600',
+    color: 'rgba(232, 242, 235, 0.75)',
+    marginTop: 2,
   },
-  closeButton: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 7,
-    backgroundColor: POS_COLORS.surface,
-    borderRadius: 11,
+  btnCerrar: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: 1,
-    borderColor: POS_COLORS.line,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  btnCerrarText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
   closeButtonText: {
     ...TYPOGRAPHY.button,
     fontSize: 13,
-    color: POS_COLORS.muted,
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   logoutButton: {
@@ -1178,15 +1314,25 @@ const styles = StyleSheet.create({
     borderBottomColor: POS_COLORS.line,
     gap: 8,
   },
+  periodosContainerMobile: {
+    flexWrap: 'wrap',
+    paddingHorizontal: SPACING.sm + 4,
+    gap: 6,
+  },
   periodoChip: {
     flex: 1,
     paddingVertical: 8,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: POS_COLORS.surface,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: POS_COLORS.line,
+  },
+  periodoChipMobile: {
+    minWidth: '22%',
+    paddingVertical: 7,
   },
   periodoChipActive: {
     backgroundColor: POS_COLORS.primarySoft,
@@ -1255,6 +1401,10 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: SPACING.md,
   },
+  kpiGridMobile: {
+    flexDirection: 'column',
+    gap: 10,
+  },
   kpiCard: {
     width: '48.5%',
     backgroundColor: POS_COLORS.surfaceStrong,
@@ -1267,6 +1417,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 8,
     elevation: 2,
+  },
+  kpiCardMobile: {
+    width: '100%',
+    padding: SPACING.sm + 6,
   },
   kpiCardIngresos: {
     borderLeftWidth: 4,
@@ -1292,27 +1446,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
     marginBottom: 4,
   },
   kpiLabel: {
     ...TYPOGRAPHY.caption,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     color: POS_COLORS.muted,
     letterSpacing: 0.5,
+    flexShrink: 1,
   },
   kpiIcon: {
     fontSize: 14,
   },
+  kpiIconImage: {
+    width: 24,
+    height: 24,
+    tintColor: POS_COLORS.primary,
+  },
   kpiValue: {
     ...TYPOGRAPHY.h2,
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '900',
     marginVertical: 4,
   },
   kpiSubtext: {
     ...TYPOGRAPHY.caption,
-    fontSize: 10,
+    fontSize: 12,
     color: POS_COLORS.muted,
   },
   estadoBadge: {
@@ -1352,20 +1514,33 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1,
   },
+  tabContainerMobile: {
+    gap: 4,
+  },
   tabButton: {
     flex: 1,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 10,
+  },
+  tabButtonMobile: {
+    paddingVertical: 8,
+    paddingHorizontal: 4,
   },
   tabButtonActive: {
     backgroundColor: POS_COLORS.primarySoft,
   },
   tabButtonText: {
     ...TYPOGRAPHY.caption,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
     color: POS_COLORS.muted,
+    textAlign: 'center',
+  },
+  tabButtonTextMobile: {
+    fontSize: 11,
   },
   tabButtonTextActive: {
     color: POS_COLORS.primaryDark,
@@ -1390,7 +1565,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     ...TYPOGRAPHY.subtitle,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '800',
     color: POS_COLORS.ink,
     marginBottom: SPACING.sm,
@@ -1461,6 +1636,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 6,
+    gap: 8,
+  },
+  desgloseTextCol: {
+    flex: 1,
+    marginRight: 8,
   },
   desgloseRowDestacado: {
     backgroundColor: POS_COLORS.primarySoft,
@@ -1473,6 +1653,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: POS_COLORS.ink,
     fontWeight: '600',
+    flex: 1,
   },
   desgloseSub: {
     ...TYPOGRAPHY.caption,
@@ -1483,6 +1664,7 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.body,
     fontSize: 13,
     fontWeight: '700',
+    flexShrink: 0,
   },
   divider: {
     height: 1,
@@ -1499,11 +1681,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: POS_COLORS.ink,
+    flex: 1,
+    marginRight: 8,
   },
   utilidadNetaValor: {
     ...TYPOGRAPHY.h2,
     fontSize: 16,
     fontWeight: '900',
+    flexShrink: 0,
   },
 
   // Alerta deuda
@@ -1564,17 +1749,22 @@ const styles = StyleSheet.create({
   arqueoItemRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 6,
+    gap: 8,
   },
   arqueoItemLabel: {
     ...TYPOGRAPHY.body,
     fontSize: 12,
     color: POS_COLORS.muted,
+    flex: 1,
+    marginRight: 8,
   },
   arqueoItemMonto: {
     ...TYPOGRAPHY.body,
     fontSize: 12,
     fontWeight: '700',
+    flexShrink: 0,
   },
 
   // Top Productos
@@ -1660,7 +1850,9 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs + 2,
     paddingHorizontal: SPACING.md,
     borderRadius: 11,
-    backgroundColor: POS_COLORS.primaryDark,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
     height: 40,
@@ -1684,6 +1876,7 @@ const styles = StyleSheet.create({
     width: 380,
     maxWidth: '92%',
     height: '100%',
+    flexShrink: 0,
     borderTopLeftRadius: 24,
     borderBottomLeftRadius: 24,
     borderTopRightRadius: 0,
@@ -1697,6 +1890,12 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 20,
   },
+  dualDrawerContainerMobile: {
+    width: '90%',
+    maxWidth: 340,
+    borderTopLeftRadius: 20,
+    borderBottomLeftRadius: 20,
+  },
   dualDrawerInner: {
     flex: 1,
     flexDirection: 'row',
@@ -1704,24 +1903,51 @@ const styles = StyleSheet.create({
   },
   railColumn: {
     width: 96,
+    flexShrink: 0,
+    height: '100%',
     backgroundColor: POS_COLORS.canvas,
     borderRightWidth: 1,
     borderRightColor: POS_COLORS.line,
     paddingTop: Platform.OS === 'ios' ? 50 : 20,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
   },
+  railColumnMobile: {
+    width: 82,
+    paddingTop: Platform.OS === 'ios' ? 44 : 16,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+  },
+  railScroll: {
+    flex: 1,
+    width: '100%',
+  },
   railScrollContent: {
     alignItems: 'center',
+    paddingVertical: SPACING.sm,
+    gap: 10,
+  },
+  railScrollContentMobile: {
     paddingVertical: SPACING.xs,
+    gap: 8,
   },
   railTabItem: {
     width: 80,
+    minHeight: 68,
+    flexShrink: 0,
     paddingVertical: 12,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
-    marginVertical: 4,
+    marginVertical: 2,
+    gap: 6,
     backgroundColor: 'transparent',
+  },
+  railTabItemMobile: {
+    width: 70,
+    minHeight: 62,
+    paddingVertical: 10,
+    borderRadius: 12,
+    gap: 5,
   },
   railTabItemSelected: {
     backgroundColor: POS_COLORS.primarySoft,
@@ -1731,7 +1957,11 @@ const styles = StyleSheet.create({
   railTabIcon: {
     width: 24,
     height: 24,
-    marginBottom: 5,
+    flexShrink: 0,
+  },
+  railTabIconMobile: {
+    width: 22,
+    height: 22,
   },
   railTabLabel: {
     fontSize: 11,
@@ -1739,29 +1969,40 @@ const styles = StyleSheet.create({
     color: POS_COLORS.muted,
     textAlign: 'center',
   },
+  railTabLabelMobile: {
+    fontSize: 10.5,
+  },
   railTabLabelSelected: {
     color: POS_COLORS.primaryDark,
     fontWeight: '800',
   },
   submenuColumn: {
     flex: 1,
+    minWidth: 0,
+    height: '100%',
     backgroundColor: POS_COLORS.surfaceStrong,
     paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    paddingTop: Platform.OS === 'ios' ? 46 : 16,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    position: 'relative',
+  },
+  submenuColumnMobile: {
+    paddingHorizontal: 14,
+    paddingTop: Platform.OS === 'ios' ? 42 : 14,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+  },
+  submenuHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    marginBottom: 10,
   },
   submenuCloseBtn: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 44 : 16,
-    right: 14,
     width: 32,
     height: 32,
     borderRadius: 16,
     backgroundColor: POS_COLORS.canvas,
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 10,
     borderWidth: 1,
     borderColor: POS_COLORS.line,
   },
@@ -1770,8 +2011,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  submenuScroll: {
+    flex: 1,
+  },
   submenuScrollContent: {
-    paddingTop: 8,
+    paddingTop: 2,
     paddingBottom: 16,
   },
   submenuMainPill: {
@@ -1786,10 +2030,19 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
   },
+  submenuMainPillMobile: {
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    marginBottom: 12,
+    borderRadius: 12,
+  },
   submenuMainPillText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
+  },
+  submenuMainPillTextMobile: {
+    fontSize: 13.5,
   },
   submenuMainPillSub: {
     color: 'rgba(255, 255, 255, 0.88)',
@@ -1809,6 +2062,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: POS_COLORS.line,
   },
+  submenuLinkItemMobile: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
   submenuLinkItemDanger: {
     backgroundColor: 'rgba(239, 68, 68, 0.06)',
     borderColor: 'rgba(239, 68, 68, 0.25)',
@@ -1817,6 +2074,9 @@ const styles = StyleSheet.create({
     color: POS_COLORS.ink,
     fontSize: 13.5,
     fontWeight: '600',
+  },
+  submenuLinkTextMobile: {
+    fontSize: 12.5,
   },
   submenuLinkDanger: {
     color: COLORS.danger,

@@ -14,6 +14,7 @@ import {
   StatusBar,
   Image,
   Switch,
+  useWindowDimensions,
 } from 'react-native';
 import productService from '../../services/ProductService';
 import {
@@ -23,13 +24,24 @@ import {
   BORDER_RADIUS,
   TYPOGRAPHY,
 } from '../../theme/theme';
-import { getProductImage, FOOD_PRESET_IMAGES, getCategoryIcon } from '../../theme/assets';
+import {
+  getProductImage,
+  getCategoryIcon,
+} from '../../theme/assets';
 import { PRODUCT_CONFIG } from '../../config/productConfig';
 import PremiumLoader from '../../components/PremiumLoader';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 
-export default function MenuCmsScreen({ userProfile, onClose }) {
+export default function MenuCmsScreen({
+  userProfile,
+  onClose,
+  initialTab = 'platos',
+}) {
+  const { width: windowWidth } = useWindowDimensions();
+  const isMobile = windowWidth < 768;
+  const fs = (size) => ({ fontSize: isMobile ? size : size + 2 });
+
   // ─── Estado de datos ────────────────────────────────────────────────────────
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -37,7 +49,11 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
   const [statusMessage, setStatusMessage] = useState({ text: '', type: '' });
 
   // ─── Pestañas y Filtros ─────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState('platos'); // 'platos' | 'categorias'
+  const [activeTab, setActiveTab] = useState(initialTab || 'platos'); // 'platos' | 'categorias'
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoriaId, setSelectedCategoriaId] = useState('all');
 
@@ -50,6 +66,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
     precio: '',
     categoria_id: '',
     descripcion: '',
+    image_key: '',
     imagen_url: '',
     disponible: true,
     permite_borde_relleno: false,
@@ -105,6 +122,12 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
     selectedCategoriaId
   );
   const categoriasReales = categorias.filter((c) => c.id !== 'all');
+  const categoriaFormularioObj = categoriasReales.find(
+    (c) => String(c.id) === String(formPlato.categoria_id)
+  );
+  const esCategoriaPizzaEnFormulario = (categoriaFormularioObj?.nombre || '')
+    .toLowerCase()
+    .includes('pizza');
 
   // ─── Handlers de Plato ──────────────────────────────────────────────────────
   const abrirModalNuevoPlato = () => {
@@ -117,6 +140,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       precio: '',
       categoria_id: primeraCat,
       descripcion: '',
+      image_key: '',
       imagen_url: '',
       disponible: true,
       permite_borde_relleno: esPizzaCat,
@@ -127,17 +151,23 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
   };
 
   const abrirModalEditarPlato = (plato) => {
-    const esPizza = productService.esProductoPizza(plato, categoriasReales);
-    const permiteBorde =
-      plato.permite_borde_relleno !== undefined
+    const catId = plato.categoria_id || categoriasReales[0]?.id || '';
+    const catObj = categoriasReales.find((c) => String(c.id) === String(catId));
+    const esPizzaCat = (catObj?.nombre || plato.categorias?.nombre || '')
+      .toLowerCase()
+      .includes('pizza');
+    const permiteBorde = esPizzaCat
+      ? plato.permite_borde_relleno !== undefined
         ? Boolean(plato.permite_borde_relleno)
-        : esPizza;
+        : true
+      : false;
     setPlatoEditandoId(plato.id);
     setFormPlato({
       nombre: plato.nombre || '',
       precio: String(plato.precio || ''),
-      categoria_id: plato.categoria_id || categoriasReales[0]?.id || '',
+      categoria_id: catId,
       descripcion: plato.descripcion || '',
+      image_key: plato.image_key || '',
       imagen_url: plato.imagen_url || '',
       disponible: plato.disponible !== false,
       permite_borde_relleno: permiteBorde,
@@ -156,19 +186,61 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
           formPlato,
           categoriasReales
         );
-        showStatus('¡Plato actualizado con éxito!', 'success');
+        showStatus('¡Producto actualizado con éxito!', 'success');
       } else {
         await productService.crearProducto(formPlato, categoriasReales);
-        showStatus('¡Nuevo plato agregado a la carta!', 'success');
+        showStatus('¡Nuevo producto agregado a la carta!', 'success');
       }
       setIsModalPlatoVisible(false);
       cargarDatos();
     } catch (error) {
-      console.error('Error guardando plato:', error);
-      showStatus(error.message || 'Error al guardar el plato', 'error');
+      console.error('Error guardando producto:', error);
+      showStatus(error.message || 'Error al guardar el producto', 'error');
     } finally {
       setSavingPlato(false);
     }
+  };
+
+  const seleccionarArchivoImagenLocal = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new window.Image();
+        img.onload = () => {
+          const maxDim = 640;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          setFormPlato((prev) => ({
+            ...prev,
+            imagen_url: dataUrl,
+          }));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   };
 
   const handleAplicarPrecioBordeGlobal = async () => {
@@ -280,7 +352,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       setEliminandoItem(true);
       if (itemAEliminar.tipo === 'plato') {
         await productService.eliminarProducto(itemAEliminar.id);
-        showStatus(`Plato "${itemAEliminar.nombre}" eliminado`, 'success');
+        showStatus(`Producto "${itemAEliminar.nombre}" eliminado`, 'success');
       } else if (itemAEliminar.tipo === 'categoria') {
         await productService.eliminarCategoria(itemAEliminar.id, productos);
         showStatus(`Categoría "${itemAEliminar.nombre}" eliminada`, 'success');
@@ -308,9 +380,11 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={styles.headerTitle}>Modificar Menú</Text>
           </View>
-          <Text style={styles.headerSubtitle}>
-            Modificación de precios, fotos, disponibilidad y categorías
-          </Text>
+          {!isMobile && (
+            <Text style={styles.headerSubtitle}>
+              Modificación de precios, fotos, disponibilidad y categorías
+            </Text>
+          )}
         </View>
 
         <View style={styles.headerActions}>
@@ -318,11 +392,11 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
             style={styles.btnPrimaryAction}
             onPress={abrirModalNuevoPlato}
           >
-            <Text style={styles.btnPrimaryActionText}>+ Nuevo Plato</Text>
+            <Text style={styles.btnPrimaryActionText}>+ Nuevo Producto</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <Text style={styles.closeButtonText}>✕ Cerrar</Text>
+            <Text style={styles.closeButtonText}>✕</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -344,7 +418,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       {/* ─── 4 KPIs del Catálogo ─────────────────────────────────────────────── */}
       <View style={styles.kpiContainer}>
         <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>TOTAL PLATOS</Text>
+          <Text style={styles.kpiLabel}>TOTAL PRODUCTOS</Text>
           <Text style={[styles.kpiValue, { color: POS_COLORS.ink }]}>
             {kpis.totalPlatos}
           </Text>
@@ -393,7 +467,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
               activeTab === 'platos' && styles.tabButtonTextActive,
             ]}
           >
-            Platos y Productos ({productos.length})
+            Productos ({productos.length})
           </Text>
         </TouchableOpacity>
 
@@ -416,7 +490,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       </View>
 
       {/* ═══════════════════════════════════════════════════════════════════════ */}
-      {/* PESTAÑA 1: PLATOS Y PRODUCTOS                                           */}
+      {/* PESTAÑA 1: PRODUCTOS                                                    */}
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'platos' && (
         <View style={{ flex: 1 }}>
@@ -424,7 +498,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
           <View style={styles.searchBarContainer}>
             <TextInput
               style={styles.searchInput}
-              placeholder="Buscar plato por nombre o ingredientes..."
+              placeholder="Buscar producto por nombre o ingredientes..."
               placeholderTextColor={POS_COLORS.muted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -470,7 +544,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
           {loading ? (
             <PremiumLoader
               message="Cargando catálogo"
-              detail="Sincronizando platos, precios y categorías"
+              detail="Sincronizando productos, precios y categorías"
             />
           ) : (
             <FlatList
@@ -480,9 +554,9 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
                   <Text style={{ fontSize: 40, marginBottom: 8 }}>🔍</Text>
-                  <Text style={styles.emptyTitle}>No se encontraron platos</Text>
+                  <Text style={styles.emptyTitle}>No se encontraron productos</Text>
                   <Text style={styles.emptySub}>
-                    Prueba con otro término de búsqueda o crea un nuevo plato.
+                    Prueba con otro término de búsqueda o crea un nuevo producto.
                   </Text>
                 </View>
               }
@@ -503,7 +577,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                     {/* Imagen y Badges */}
                     <View style={styles.platoImageWrapper}>
                       <Image
-                        source={getProductImage(item.nombre, item.imagen_url)}
+                        source={getProductImage(item)}
                         style={styles.platoImage}
                         resizeMode="cover"
                       />
@@ -530,30 +604,32 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
 
                     {/* Info Central */}
                     <View style={styles.platoInfo}>
-                      <View style={styles.platoHeaderRow}>
-                        <Text style={styles.platoNombre} numberOfLines={1}>
+                      <View>
+                        <Text style={[styles.platoNombre, fs(16)]} numberOfLines={1}>
                           {item.nombre}
                         </Text>
-                        <View style={styles.categoriaTag}>
-                          <Text style={styles.categoriaTagText}>{nombreCat}</Text>
-                        </View>
+                        <Text style={[styles.platoCategoriaSub, fs(12)]}>
+                          Categoría: {nombreCat}
+                        </Text>
                       </View>
 
                       {item.descripcion ? (
-                        <Text style={styles.platoDescripcion} numberOfLines={2}>
+                        <Text style={[styles.platoDescripcion, fs(12)]} numberOfLines={2}>
                           {item.descripcion}
                         </Text>
                       ) : null}
 
                       {/* Precio Destacado */}
                       <View style={styles.platoPrecioRow}>
-                        <Text style={styles.platoPrecioLabel}>Precio de venta:</Text>
-                        <Text style={styles.platoPrecio}>
+                        <Text style={[styles.platoPrecioLabel, fs(12)]}>Precio de venta:</Text>
+                        <Text style={[styles.platoPrecio, fs(15)]}>
                           Gs. {formatPrice(item.precio)}
                         </Text>
-                        {item.permite_borde_relleno ? (
+                        {!isMobile &&
+                          nombreCat.toLowerCase().includes('pizza') &&
+                          item.permite_borde_relleno ? (
                           <View style={styles.bordeCmsTag}>
-                            <Text style={styles.bordeCmsTagText}>
+                            <Text style={[styles.bordeCmsTagText, fs(11)]}>
                               Borde Catupiry: +Gs. {formatPrice(item.precio_borde_relleno || 10000)}
                             </Text>
                           </View>
@@ -568,12 +644,26 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                         style={styles.btnEditarPlato}
                         onPress={() => abrirModalEditarPlato(item)}
                       >
-                        <Text style={styles.btnEditarPlatoText}>Editar</Text>
+                        <Text style={[styles.btnEditarPlatoText, fs(12)]}>Editar</Text>
+                      </TouchableOpacity>
+
+                      {/* Eliminar (Debajo de Editar, mismo estilo en rojo) */}
+                      <TouchableOpacity
+                        style={styles.btnEliminarPlato}
+                        onPress={() =>
+                          setItemAEliminar({
+                            tipo: 'plato',
+                            id: item.id,
+                            nombre: item.nombre,
+                          })
+                        }
+                      >
+                        <Text style={[styles.btnEliminarPlatoText, fs(12)]}>Eliminar</Text>
                       </TouchableOpacity>
 
                       {/* Switch rápido de disponibilidad */}
                       <View style={styles.switchWrapper}>
-                        <Text style={styles.switchLabel}>
+                        <Text style={[styles.switchLabel, fs(12)]}>
                           {isDisponible ? 'Activo' : 'Pausa'}
                         </Text>
                         <Switch
@@ -588,20 +678,6 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                           }
                         />
                       </View>
-
-                      {/* Borrar */}
-                      <TouchableOpacity
-                        style={styles.btnBorrarIcon}
-                        onPress={() =>
-                          setItemAEliminar({
-                            tipo: 'plato',
-                            id: item.id,
-                            nombre: item.nombre,
-                          })
-                        }
-                      >
-                        <Text style={styles.btnBorrarIconText}>🗑️</Text>
-                      </TouchableOpacity>
                     </View>
                   </View>
                 );
@@ -648,7 +724,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                   <View style={{ flex: 1, marginLeft: SPACING.md }}>
                     <Text style={styles.categoriaNombre}>{item.nombre}</Text>
                     <Text style={styles.categoriaSubtext}>
-                      {platosAsociados} plato(s) en esta sección
+                      {platosAsociados} producto(s) en esta sección
                     </Text>
                   </View>
 
@@ -681,7 +757,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════ */}
-      {/* MODAL 1: FORMULARIO DE PLATO (ALTA / EDICIÓN)                          */}
+      {/* MODAL 1: FORMULARIO DE PRODUCTO (ALTA / EDICIÓN)                        */}
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       <Modal
         visible={isModalPlatoVisible}
@@ -692,8 +768,8 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {platoEditandoId ? 'Editar Plato' : 'Nuevo Plato en Carta'}
+              <Text style={[styles.modalTitle, fs(18)]}>
+                {platoEditandoId ? 'Editar Producto' : 'Nuevo Producto en Carta'}
               </Text>
               <TouchableOpacity
                 onPress={() => setIsModalPlatoVisible(false)}
@@ -703,6 +779,26 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
               </TouchableOpacity>
             </View>
 
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBanner,
+                  statusMessage.type === 'error'
+                    ? styles.statusBannerError
+                    : styles.statusBannerSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusBannerText,
+                    statusMessage.type === 'error' && styles.statusBannerTextError,
+                  ]}
+                >
+                  {statusMessage.text}
+                </Text>
+              </View>
+            )}
+
             <ScrollView
               style={styles.modalBody}
               contentContainerStyle={{ paddingBottom: 30 }}
@@ -710,19 +806,19 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
               {/* Vista previa de Imagen */}
               <View style={styles.previewImageContainer}>
                 <Image
-                  source={getProductImage(formPlato.nombre, formPlato.imagen_url)}
+                  source={getProductImage(formPlato)}
                   style={styles.previewImage}
                   resizeMode="cover"
                 />
                 <View style={styles.previewImageBadge}>
-                  <Text style={styles.previewImageBadgeText}>Vista Previa</Text>
+                  <Text style={[styles.previewImageBadgeText, fs(10)]}>Vista Previa</Text>
                 </View>
               </View>
 
               {/* Nombre */}
-              <Text style={styles.inputLabel}>Nombre del Plato *</Text>
+              <Text style={[styles.inputLabel, fs(11)]}>Nombre del Producto *</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fs(14)]}
                 placeholder="Ej. Smash Cheddar Doble"
                 placeholderTextColor={POS_COLORS.muted}
                 value={formPlato.nombre}
@@ -731,260 +827,236 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                 }
               />
 
-              {/* Precio y Categoría */}
-              <View style={styles.formRow}>
-                <View style={{ flex: 1, marginRight: SPACING.sm }}>
-                  <Text style={styles.inputLabel}>Precio de Venta (Gs.) *</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Ej. 35000"
-                    placeholderTextColor={POS_COLORS.muted}
-                    keyboardType="numeric"
-                    value={formPlato.precio}
-                    onChangeText={(text) =>
-                      setFormPlato((prev) => ({ ...prev, precio: text }))
-                    }
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Categoría *</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 6, paddingTop: 4 }}
-                  >
-                    {categoriasReales.map((c) => {
-                      const isSel = formPlato.categoria_id === c.id;
-                      return (
-                        <TouchableOpacity
-                          key={c.id}
-                          style={[
-                            styles.catSelectChip,
-                            isSel && styles.catSelectChipActive,
-                          ]}
-                          onPress={() => {
-                            const esPizzaCat = (c.nombre || '')
-                              .toLowerCase()
-                              .includes('pizza');
-                            setFormPlato((prev) => ({
-                              ...prev,
-                              categoria_id: c.id,
-                              permite_borde_relleno:
-                                platoEditandoId === null
-                                  ? esPizzaCat
-                                  : prev.permite_borde_relleno,
-                            }));
-                          }}
-                        >
-                          <Text
-                            style={[
-                              styles.catSelectChipText,
-                              isSel && styles.catSelectChipTextActive,
-                            ]}
-                          >
-                            {c.nombre}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              </View>
-
-              {/* URL de Imagen */}
+              {/* Precio de Venta */}
               <View style={{ marginTop: SPACING.sm }}>
-                <View style={styles.imageLabelRow}>
-                  <Text style={styles.inputLabel}>URL de la Foto</Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setMostrarGaleriaPresets((prev) => !prev)
-                    }
-                  >
-                    <Text style={styles.btnTogglePresets}>
-                      {mostrarGaleriaPresets
-                        ? '▲ Ocultar presets'
-                        : '▼ Elegir foto de galería'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
+                <Text style={[styles.inputLabel, fs(11)]}>Precio de Venta (Gs.) *</Text>
                 <TextInput
-                  style={styles.input}
-                  placeholder="https://... o selecciona de abajo"
+                  style={[styles.input, fs(14)]}
+                  placeholder="Ej. 35000"
                   placeholderTextColor={POS_COLORS.muted}
-                  value={formPlato.imagen_url}
+                  keyboardType="numeric"
+                  value={formPlato.precio}
                   onChangeText={(text) =>
-                    setFormPlato((prev) => ({ ...prev, imagen_url: text }))
+                    setFormPlato((prev) => ({ ...prev, precio: text }))
                   }
                 />
               </View>
 
-              {/* Galería desplegable de Presets */}
-              {mostrarGaleriaPresets && (
-                <View style={styles.presetsBox}>
-                  <Text style={styles.presetsBoxTitle}>
-                    Toca una foto para aplicarla al plato:
-                  </Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.presetsList}
-                  >
-                    {FOOD_PRESET_IMAGES.map((preset, idx) => (
+              {/* Categoría (Debajo de Precio de Venta) */}
+              <View style={{ marginTop: SPACING.sm }}>
+                <Text style={[styles.inputLabel, fs(11)]}>Categoría *</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8, paddingTop: 4 }}
+                >
+                  {categoriasReales.map((c) => {
+                    const isSel = formPlato.categoria_id === c.id;
+                    return (
                       <TouchableOpacity
-                        key={idx}
+                        key={c.id}
                         style={[
-                          styles.presetItem,
-                          formPlato.imagen_url === preset.url &&
-                          styles.presetItemActive,
+                          styles.catSelectChip,
+                          isSel && styles.catSelectChipActive,
                         ]}
-                        onPress={() =>
+                        onPress={() => {
+                          const esPizzaCat = (c.nombre || '')
+                            .toLowerCase()
+                            .includes('pizza');
                           setFormPlato((prev) => ({
                             ...prev,
-                            imagen_url: preset.url,
-                          }))
-                        }
+                            categoria_id: c.id,
+                            permite_borde_relleno: esPizzaCat
+                              ? platoEditandoId === null
+                                ? true
+                                : prev.permite_borde_relleno || true
+                              : false,
+                          }));
+                        }}
                       >
-                        <Image
-                          source={{ uri: preset.url }}
-                          style={styles.presetImage}
-                        />
-                        <Text style={styles.presetLabel} numberOfLines={1}>
-                          {preset.label}
+                        <Text
+                          style={[
+                            styles.catSelectChipText,
+                            fs(12),
+                            isSel && styles.catSelectChipTextActive,
+                          ]}
+                        >
+                          {c.nombre}
                         </Text>
                       </TouchableOpacity>
-                    ))}
-                  </ScrollView>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              {/* Imagen del Producto: Campo URL + Botón notorio "Cargar imagen" al lado */}
+              <View style={{ marginTop: SPACING.md }}>
+                <Text style={[styles.inputLabel, fs(11)]}>
+                  Imagen del Producto
+                </Text>
+
+                <View style={styles.imageInputRow}>
+                  <TextInput
+                    style={[styles.input, styles.imageUrlInput, fs(12)]}
+                    placeholder="Pegá aquí el link de la imagen"
+                    placeholderTextColor={POS_COLORS.muted}
+                    value={formPlato.imagen_url}
+                    onChangeText={(text) =>
+                      setFormPlato((prev) => ({
+                        ...prev,
+                        imagen_url: text,
+                      }))
+                    }
+                  />
+                  {Platform.OS === 'web' && (
+                    <TouchableOpacity
+                      style={styles.btnCargarImagen}
+                      activeOpacity={0.85}
+                      onPress={seleccionarArchivoImagenLocal}
+                    >
+                      <Text style={[styles.btnCargarImagenText, fs(12)]}>
+                        Cargar imagen
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-              )}
+              </View>
 
               {/* Disponibilidad */}
               <View style={styles.disponibilidadRow}>
-                <View>
-                  <Text style={styles.inputLabel}>Disponibilidad Inmediata</Text>
-                  <Text style={styles.disponibilidadSub}>
+                <View style={styles.switchTextCol}>
+                  <Text style={[styles.inputLabel, styles.switchTitleNoMargin, fs(11)]}>
+                    Disponibilidad Inmediata
+                  </Text>
+                  <Text style={[styles.disponibilidadSub, fs(11)]}>
                     Si está desactivado, aparecerá como "Agotado" en caja
                   </Text>
                 </View>
-                <Switch
-                  value={formPlato.disponible}
-                  onValueChange={(val) =>
-                    setFormPlato((prev) => ({ ...prev, disponible: val }))
-                  }
-                  trackColor={{
-                    false: POS_COLORS.line,
-                    true: POS_COLORS.primarySoft,
-                  }}
-                  thumbColor={
-                    formPlato.disponible ? POS_COLORS.primary : POS_COLORS.muted
-                  }
-                />
-              </View>
-
-              {/* Configuración de Borde Relleno (Catupiry) */}
-              <View style={styles.bordeConfigBox}>
-                <View style={styles.bordeConfigHeader}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={styles.inputLabel}>
-                      Opción de Borde Relleno (Catupiry)
-                    </Text>
-                    <Text style={styles.disponibilidadSub}>
-                      Al tocar este plato en Caja, permitirá elegir Borde Normal o Borde Relleno
-                    </Text>
-                  </View>
+                <View style={styles.switchControlBox}>
                   <Switch
-                    value={Boolean(formPlato.permite_borde_relleno)}
+                    value={formPlato.disponible}
                     onValueChange={(val) =>
-                      setFormPlato((prev) => ({
-                        ...prev,
-                        permite_borde_relleno: val,
-                      }))
+                      setFormPlato((prev) => ({ ...prev, disponible: val }))
                     }
                     trackColor={{
                       false: POS_COLORS.line,
                       true: POS_COLORS.primarySoft,
                     }}
                     thumbColor={
-                      formPlato.permite_borde_relleno
-                        ? POS_COLORS.primary
-                        : POS_COLORS.muted
+                      formPlato.disponible ? POS_COLORS.primary : POS_COLORS.muted
                     }
                   />
                 </View>
-
-                {formPlato.permite_borde_relleno ? (
-                  <View style={styles.bordeConfigInputArea}>
-                    <Text style={styles.inputLabel}>
-                      Precio adicional Borde Catupiry (Gs.)
-                    </Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Ej. 10000"
-                      placeholderTextColor={POS_COLORS.muted}
-                      keyboardType="numeric"
-                      value={String(formPlato.precio_borde_relleno ?? '10000')}
-                      onChangeText={(text) =>
-                        setFormPlato((prev) => ({
-                          ...prev,
-                          precio_borde_relleno: text,
-                        }))
-                      }
-                    />
-                    <View style={styles.bordeQuickRow}>
-                      {[8000, 10000, 12000, 15000].map((monto) => (
-                        <TouchableOpacity
-                          key={monto}
-                          style={[
-                            styles.bordeQuickChip,
-                            Number(formPlato.precio_borde_relleno) === monto &&
-                              styles.bordeQuickChipActive,
-                          ]}
-                          onPress={() =>
-                            setFormPlato((prev) => ({
-                              ...prev,
-                              precio_borde_relleno: String(monto),
-                            }))
-                          }
-                        >
-                          <Text
-                            style={[
-                              styles.bordeQuickChipText,
-                              Number(formPlato.precio_borde_relleno) === monto &&
-                                styles.bordeQuickChipTextActive,
-                            ]}
-                          >
-                            Gs. {formatPrice(monto)}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <TouchableOpacity
-                      style={[
-                        styles.btnApplyBordeGlobal,
-                        aplicandoBordeGlobal && styles.btnSubmitModalDisabled,
-                      ]}
-                      disabled={aplicandoBordeGlobal}
-                      onPress={handleAplicarPrecioBordeGlobal}
-                    >
-                      {aplicandoBordeGlobal ? (
-                        <ActivityIndicator size="small" color={POS_COLORS.primaryDark} />
-                      ) : (
-                        <Text style={styles.btnApplyBordeGlobalText}>
-                          Aplicar Gs. {formatPrice(formPlato.precio_borde_relleno || 10000)} a todas las pizzas
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
               </View>
 
+              {/* Configuración de Borde Relleno (Catupiry): Solo visible si la categoría seleccionada es Pizza */}
+              {esCategoriaPizzaEnFormulario ? (
+                <View style={styles.bordeConfigBox}>
+                  <View style={styles.bordeConfigHeader}>
+                    <View style={styles.switchTextCol}>
+                      <Text style={[styles.inputLabel, styles.switchTitleNoMargin, fs(11)]}>
+                        Opción de Borde Relleno (Catupiry)
+                      </Text>
+                      <Text style={[styles.disponibilidadSub, fs(11)]}>
+                        Al tocar este producto en Caja, permitirá elegir Borde Normal o Borde Relleno
+                      </Text>
+                    </View>
+                    <View style={styles.switchControlBox}>
+                      <Switch
+                        value={Boolean(formPlato.permite_borde_relleno)}
+                        onValueChange={(val) =>
+                          setFormPlato((prev) => ({
+                            ...prev,
+                            permite_borde_relleno: val,
+                          }))
+                        }
+                        trackColor={{
+                          false: POS_COLORS.line,
+                          true: POS_COLORS.primarySoft,
+                        }}
+                        thumbColor={
+                          formPlato.permite_borde_relleno
+                            ? POS_COLORS.primary
+                            : POS_COLORS.muted
+                        }
+                      />
+                    </View>
+                  </View>
+
+                  {formPlato.permite_borde_relleno ? (
+                    <View style={styles.bordeConfigInputArea}>
+                      <Text style={[styles.inputLabel, fs(11)]}>
+                        Precio adicional Borde Catupiry (Gs.)
+                      </Text>
+                      <TextInput
+                        style={[styles.input, fs(14)]}
+                        placeholder="Ej. 10000"
+                        placeholderTextColor={POS_COLORS.muted}
+                        keyboardType="numeric"
+                        value={String(formPlato.precio_borde_relleno ?? '10000')}
+                        onChangeText={(text) =>
+                          setFormPlato((prev) => ({
+                            ...prev,
+                            precio_borde_relleno: text,
+                          }))
+                        }
+                      />
+                      <View style={styles.bordeQuickRow}>
+                        {[8000, 10000, 12000, 15000].map((monto) => (
+                          <TouchableOpacity
+                            key={monto}
+                            style={[
+                              styles.bordeQuickChip,
+                              Number(formPlato.precio_borde_relleno) === monto &&
+                              styles.bordeQuickChipActive,
+                            ]}
+                            onPress={() =>
+                              setFormPlato((prev) => ({
+                                ...prev,
+                                precio_borde_relleno: String(monto),
+                              }))
+                            }
+                          >
+                            <Text
+                              style={[
+                                styles.bordeQuickChipText,
+                                fs(11),
+                                Number(formPlato.precio_borde_relleno) === monto &&
+                                styles.bordeQuickChipTextActive,
+                              ]}
+                            >
+                              Gs. {formatPrice(monto)}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <TouchableOpacity
+                        style={[
+                          styles.btnApplyBordeGlobal,
+                          aplicandoBordeGlobal && styles.btnSubmitModalDisabled,
+                        ]}
+                        disabled={aplicandoBordeGlobal}
+                        onPress={handleAplicarPrecioBordeGlobal}
+                      >
+                        {aplicandoBordeGlobal ? (
+                          <ActivityIndicator size="small" color={POS_COLORS.primaryDark} />
+                        ) : (
+                          <Text style={[styles.btnApplyBordeGlobalText, fs(12)]}>
+                            Aplicar Gs. {formatPrice(formPlato.precio_borde_relleno || 10000)} a todas las pizzas
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
               {/* Descripción / Ingredientes */}
-              <Text style={[styles.inputLabel, { marginTop: SPACING.sm }]}>
+              <Text style={[styles.inputLabel, { marginTop: SPACING.sm }, fs(11)]}>
                 Descripción o Ingredientes (Opcional)
               </Text>
               <TextInput
-                style={[styles.input, styles.textArea]}
+                style={[styles.input, styles.textArea, fs(14)]}
                 placeholder="Ej. Dos medallones de 90g, doble queso cheddar fundido, cebolla caramelizada y salsa KS..."
                 placeholderTextColor={POS_COLORS.muted}
                 multiline
@@ -1007,8 +1079,8 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                 {savingPlato ? (
                   <ActivityIndicator size="small" color="#FFF" />
                 ) : (
-                  <Text style={styles.btnSubmitModalText}>
-                    {platoEditandoId ? 'Guardar Cambios' : 'Crear Plato'}
+                  <Text style={[styles.btnSubmitModalText, fs(15)]}>
+                    {platoEditandoId ? 'Guardar Cambios' : 'Crear Producto'}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -1037,6 +1109,26 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
                 <Text style={styles.modalCloseBtnText}>✕</Text>
               </TouchableOpacity>
             </View>
+
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBanner,
+                  statusMessage.type === 'error'
+                    ? styles.statusBannerError
+                    : styles.statusBannerSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusBannerText,
+                    statusMessage.type === 'error' && styles.statusBannerTextError,
+                  ]}
+                >
+                  {statusMessage.text}
+                </Text>
+              </View>
+            )}
 
             <View style={{ padding: SPACING.md }}>
               <Text style={styles.precioRapidoPlatoNombre}>
@@ -1127,6 +1219,26 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
               </TouchableOpacity>
             </View>
 
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBanner,
+                  statusMessage.type === 'error'
+                    ? styles.statusBannerError
+                    : styles.statusBannerSuccess,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusBannerText,
+                    statusMessage.type === 'error' && styles.statusBannerTextError,
+                  ]}
+                >
+                  {statusMessage.text}
+                </Text>
+              </View>
+            )}
+
             <View style={{ padding: SPACING.md }}>
               <Text style={styles.inputLabel}>Nombre de la Categoría *</Text>
               <TextInput
@@ -1180,7 +1292,7 @@ export default function MenuCmsScreen({ userProfile, onClose }) {
           <View style={[styles.modalContainer, { maxWidth: 360, alignItems: 'center', padding: SPACING.lg }]}>
             <Text style={{ fontSize: 44, marginBottom: 12 }}>⚠️</Text>
             <Text style={styles.confirmTitle}>
-              ¿Eliminar {itemAEliminar?.tipo === 'plato' ? 'Plato' : 'Categoría'}?
+              ¿Eliminar {itemAEliminar?.tipo === 'plato' ? 'Producto' : 'Categoría'}?
             </Text>
             <Text style={styles.confirmSub}>
               Estás a punto de borrar permanentemente{' '}
@@ -1305,6 +1417,10 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontWeight: '700',
     color: POS_COLORS.ink,
+    textAlign: 'center',
+  },
+  statusBannerTextError: {
+    color: COLORS.danger,
   },
 
   // KPIs
@@ -1510,7 +1626,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: POS_COLORS.ink,
-    flex: 1,
+  },
+  platoCategoriaSub: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: POS_COLORS.muted,
+    marginTop: 2,
   },
   categoriaTag: {
     backgroundColor: POS_COLORS.primarySoft,
@@ -1534,6 +1655,7 @@ const styles = StyleSheet.create({
   platoPrecioRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
     marginTop: 4,
   },
@@ -1586,14 +1708,30 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: POS_COLORS.primaryDark,
   },
+  btnEliminarPlato: {
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#F2C4C8',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+    width: '100%',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  btnEliminarPlatoText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.danger,
+  },
   switchWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
+    gap: 5,
+    marginTop: 4,
   },
   switchLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     color: POS_COLORS.muted,
   },
@@ -1844,6 +1982,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
+  imageInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  imageUrlInput: {
+    flex: 1,
+    minWidth: 0,
+  },
+  btnCargarImagen: {
+    height: 44,
+    paddingHorizontal: 15,
+    borderRadius: 11,
+    backgroundColor: POS_COLORS.primaryDark,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+    shadowColor: POS_COLORS.primaryDark,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  btnCargarImagenText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   btnTogglePresets: {
     fontSize: 12,
     color: POS_COLORS.primary,
@@ -1905,11 +2071,26 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     borderWidth: 1,
     borderColor: POS_COLORS.line,
+    gap: 10,
+  },
+  switchTextCol: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
+  },
+  switchTitleNoMargin: {
+    marginBottom: 0,
+  },
+  switchControlBox: {
+    flexShrink: 0,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
   },
   disponibilidadSub: {
     fontSize: 11,
+    lineHeight: 16,
     color: POS_COLORS.muted,
-    marginTop: 2,
+    marginTop: 3,
   },
 
   // Botón Submit Modal
@@ -2069,6 +2250,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
   bordeConfigInputArea: {
     marginTop: 12,

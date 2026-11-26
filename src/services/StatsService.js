@@ -40,11 +40,13 @@ class StatsService {
     const totalVentas = pedidos.reduce((sum, p) => sum + (p.total || 0), 0);
 
     // 2. Desglose por método de pago
-    const metodosPago = { efectivo: 0, tarjeta: 0, transferencia: 0, pendiente: 0 };
+    const metodosPago = { efectivo: 0, tarjeta: 0, transferencia: 0, qr: 0 };
     pedidos.forEach((p) => {
       const metodo = p.metodo_pago?.toLowerCase() || 'efectivo';
       if (metodosPago[metodo] !== undefined) {
         metodosPago[metodo] += p.total || 0;
+      } else if (metodo === 'pendiente') {
+        metodosPago.qr += p.total || 0;
       }
     });
 

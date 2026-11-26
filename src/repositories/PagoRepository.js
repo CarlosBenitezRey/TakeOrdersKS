@@ -23,6 +23,7 @@ class PagoRepository {
           id,
           nombre,
           rol,
+          rol_id,
           sueldo_base,
           sucursal_id,
           sucursales ( nombre )
@@ -64,6 +65,7 @@ class PagoRepository {
           id,
           nombre,
           rol,
+          rol_id,
           sueldo_base,
           sucursales ( nombre )
         )

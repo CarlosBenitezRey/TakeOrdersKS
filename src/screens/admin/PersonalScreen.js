@@ -24,12 +24,19 @@ import {
   TYPOGRAPHY,
 } from '../../theme/theme';
 import { PRODUCT_CONFIG } from '../../config/productConfig';
+import {
+  ROLE_IDS,
+  resolveRoleId,
+  getRoleCode,
+  getRoleLabel,
+} from '../../config/roles';
 import PremiumLoader from '../../components/PremiumLoader';
 
 // ─── Constantes de UI ─────────────────────────────────────────────────────────
 
 const FORM_INICIAL = {
   nombre: '',
+  rolId: ROLE_IDS.CAJERO,
   rol: 'cajero',
   sucursalId: null,
   sueldoBase: '',
@@ -40,6 +47,7 @@ const FORM_INICIAL = {
 const ROL_COLORES = {
   cajero: { bg: POS_COLORS.primarySoft, text: POS_COLORS.primaryDark },
   cocinero: { bg: '#FFF8E8', text: '#A66A16' },
+  delivery: { bg: '#E0F2FE', text: '#0369A1' },
   mozo: { bg: '#F0F9FF', text: '#0369A1' },
   supervisor: { bg: '#EEF2FF', text: '#4338CA' },
   admin: { bg: '#ECFDF5', text: '#047857' },
@@ -51,14 +59,19 @@ const formatPrice = (value) =>
 
 // ─── Componente Principal ─────────────────────────────────────────────────────
 
-export default function PersonalScreen({ userProfile, onClose }) {
+export default function PersonalScreen({
+  userProfile,
+  onClose,
+  initialOpenForm = false,
+}) {
   const [empleados, setEmpleados] = useState([]);
   const [sucursales, setSucursales] = useState([]);
+  const [rolesCatalogo, setRolesCatalogo] = useState(ROLES_DISPONIBLES);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState({ text: '', type: '' });
 
   // Estado del modal de formulario (agregar / editar)
-  const [isFormVisible, setIsFormVisible] = useState(false);
+  const [isFormVisible, setIsFormVisible] = useState(Boolean(initialOpenForm));
   const [empleadoEditando, setEmpleadoEditando] = useState(null); // null = nuevo
   const [formData, setFormData] = useState(FORM_INICIAL);
   const [savingForm, setSavingForm] = useState(false);
@@ -72,15 +85,27 @@ export default function PersonalScreen({ userProfile, onClose }) {
     cargarDatos();
   }, []);
 
+  useEffect(() => {
+    if (initialOpenForm) {
+      setEmpleadoEditando(null);
+      setFormData(FORM_INICIAL);
+      setIsFormVisible(true);
+    }
+  }, [initialOpenForm]);
+
   const cargarDatos = async () => {
     try {
       setLoading(true);
-      const [listaEmpleados, listaSucursales] = await Promise.all([
+      const [listaEmpleados, listaSucursales, listaRoles] = await Promise.all([
         empleadoService.getEmpleados(null),
         productService.getSucursales(),
+        empleadoService.getRolesDisponibles(),
       ]);
       setEmpleados(listaEmpleados);
       setSucursales(listaSucursales);
+      if (Array.isArray(listaRoles) && listaRoles.length > 0) {
+        setRolesCatalogo(listaRoles);
+      }
     } catch (error) {
       console.error('Error al cargar personal en PersonalScreen:', error);
       showStatus(error.message || 'Error al cargar personal', 'error');
@@ -98,10 +123,12 @@ export default function PersonalScreen({ userProfile, onClose }) {
   };
 
   const abrirFormEditar = (empleado) => {
+    const rolId = resolveRoleId(empleado);
     setEmpleadoEditando(empleado);
     setFormData({
       nombre: empleado.nombre || '',
-      rol: empleado.rol || 'cajero',
+      rolId,
+      rol: getRoleCode(rolId),
       sucursalId: empleado.sucursal_id || null,
       sueldoBase: String(empleado.sueldo_base || ''),
       telefono: empleado.telefono || '',
@@ -161,13 +188,15 @@ export default function PersonalScreen({ userProfile, onClose }) {
     setTimeout(() => setStatusMessage({ text: '', type: '' }), 3500);
   };
 
-  const getRolColor = (rol) =>
-    ROL_COLORES[rol] || { bg: POS_COLORS.surface, text: POS_COLORS.muted };
+  const getRolColor = (entityOrRole) => {
+    const codigo = getRoleCode(entityOrRole);
+    return ROL_COLORES[codigo] || { bg: POS_COLORS.surface, text: POS_COLORS.muted };
+  };
 
   // ─── Render de tarjeta de empleado ───────────────────────────────────────────
 
   const renderEmpleado = ({ item }) => {
-    const rolColor = getRolColor(item.rol);
+    const rolColor = getRolColor(item);
     return (
       <View style={styles.empleadoCard}>
         {/* Avatar inicial */}
@@ -187,14 +216,16 @@ export default function PersonalScreen({ userProfile, onClose }) {
             {/* Badge de rol */}
             <View style={[styles.rolBadge, { backgroundColor: rolColor.bg }]}>
               <Text style={[styles.rolBadgeText, { color: rolColor.text }]}>
-                {item.rol?.toUpperCase()}
+                {getRoleLabel(item).toUpperCase()}
               </Text>
             </View>
             {/* Sucursal */}
             {(item.sucursales?.nombre || sucursales.find((s) => s.id === item.sucursal_id)?.nombre) ? (
-              <Text style={styles.sucursalText} numberOfLines={1}>
-                📍 {item.sucursales?.nombre || sucursales.find((s) => s.id === item.sucursal_id)?.nombre}
-              </Text>
+              <View style={styles.sucursalBadge}>
+                <Text style={styles.sucursalText} numberOfLines={1}>
+                  {item.sucursales?.nombre || sucursales.find((s) => s.id === item.sucursal_id)?.nombre}
+                </Text>
+              </View>
             ) : null}
           </View>
 
@@ -205,7 +236,7 @@ export default function PersonalScreen({ userProfile, onClose }) {
 
           {/* Teléfono */}
           {item.telefono ? (
-            <Text style={styles.telefonoText}>📞 {item.telefono}</Text>
+            <Text style={styles.telefonoText}>Tel: {item.telefono}</Text>
           ) : null}
         </View>
 
@@ -215,13 +246,13 @@ export default function PersonalScreen({ userProfile, onClose }) {
             style={[styles.accionBtn, styles.accionEditar]}
             onPress={() => abrirFormEditar(item)}
           >
-            <Text style={styles.accionEditarText}>✏️</Text>
+            <Text style={styles.accionEditarText}>Editar</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.accionBtn, styles.accionBaja]}
             onPress={() => setEmpleadoADarDeBaja(item)}
           >
-            <Text style={styles.accionBajaText}>🚫</Text>
+            <Text style={styles.accionBajaText}>Baja</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -277,7 +308,9 @@ export default function PersonalScreen({ userProfile, onClose }) {
         />
       ) : empleados.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Text style={styles.emptyEmoji}>👤</Text>
+          <View style={styles.emptyIconCircle}>
+            <Text style={styles.emptyIconLetter}>P</Text>
+          </View>
           <Text style={styles.emptyTitle}>Sin personal registrado</Text>
           <Text style={styles.emptySubtitle}>
             Agregá tu primer empleado con el botón "+ Agregar"
@@ -308,7 +341,7 @@ export default function PersonalScreen({ userProfile, onClose }) {
             {/* Header del modal */}
             <View style={styles.formModalHeader}>
               <Text style={styles.formModalTitle}>
-                {empleadoEditando ? '✏️ Editar Empleado' : '➕ Nuevo Empleado'}
+                {empleadoEditando ? 'Editar Empleado' : 'Nuevo Empleado'}
               </Text>
               <TouchableOpacity
                 style={styles.formModalCloseBtn}
@@ -317,6 +350,19 @@ export default function PersonalScreen({ userProfile, onClose }) {
                 <Text style={styles.formModalClose}>✕</Text>
               </TouchableOpacity>
             </View>
+
+            {statusMessage.text !== '' && (
+              <View
+                style={[
+                  styles.statusBanner,
+                  statusMessage.type === 'error'
+                    ? styles.statusBannerError
+                    : styles.statusBannerSuccess,
+                ]}
+              >
+                <Text style={styles.statusBannerText}>{statusMessage.text}</Text>
+              </View>
+            )}
 
             <ScrollView
               style={styles.formScroll}
@@ -337,17 +383,23 @@ export default function PersonalScreen({ userProfile, onClose }) {
               {/* Rol */}
               <Text style={styles.fieldLabel}>Rol *</Text>
               <View style={styles.rolSelector}>
-                {ROLES_DISPONIBLES.map((r) => {
-                  const isSelected = formData.rol === r.value;
-                  const color = getRolColor(r.value);
+                {rolesCatalogo.map((r) => {
+                  const isSelected = Number(formData.rolId) === Number(r.id);
+                  const color = getRolColor(r.id);
                   return (
                     <TouchableOpacity
-                      key={r.value}
+                      key={r.id || r.value}
                       style={[
                         styles.rolOption,
                         isSelected && { backgroundColor: color.bg, borderColor: color.text },
                       ]}
-                      onPress={() => setFormData((p) => ({ ...p, rol: r.value }))}
+                      onPress={() =>
+                        setFormData((p) => ({
+                          ...p,
+                          rolId: r.id,
+                          rol: r.codigo || r.value,
+                        }))
+                      }
                     >
                       <Text
                         style={[
@@ -470,8 +522,7 @@ export default function PersonalScreen({ userProfile, onClose }) {
       >
         <View style={styles.confirmOverlay}>
           <View style={styles.confirmBox}>
-            <Text style={styles.confirmEmoji}>🚫</Text>
-            <Text style={styles.confirmTitle}>¿Dar de baja?</Text>
+            <Text style={styles.confirmTitle}>¿Dar de baja al empleado?</Text>
             <Text style={styles.confirmNombre}>
               {empleadoADarDeBaja?.nombre}
             </Text>
@@ -604,9 +655,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACING.xl,
   },
-  emptyEmoji: {
-    fontSize: 64,
+  emptyIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: POS_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#C7DDCE',
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: SPACING.md,
+  },
+  emptyIconLetter: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: POS_COLORS.primaryDark,
   },
   emptyTitle: {
     fontSize: 20,
@@ -687,9 +750,19 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.5,
   },
+  sucursalBadge: {
+    backgroundColor: POS_COLORS.surface,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
   sucursalText: {
     ...TYPOGRAPHY.caption,
     color: POS_COLORS.muted,
+    fontSize: 11,
+    fontWeight: '700',
   },
   sueldoText: {
     ...TYPOGRAPHY.caption,
@@ -708,9 +781,10 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.sm,
   },
   accionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
+    minWidth: 64,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
@@ -720,14 +794,18 @@ const styles = StyleSheet.create({
     borderColor: '#C7DDCE',
   },
   accionEditarText: {
-    fontSize: 16,
+    fontSize: 12,
+    fontWeight: '800',
+    color: POS_COLORS.primaryDark,
   },
   accionBaja: {
     backgroundColor: '#FFF1F2',
     borderColor: '#F2C4C8',
   },
   accionBajaText: {
-    fontSize: 16,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#BE123C',
   },
 
   // Modal de formulario

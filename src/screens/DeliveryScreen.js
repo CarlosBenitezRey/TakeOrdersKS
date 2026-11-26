@@ -17,21 +17,27 @@ import authService from '../services/AuthService';
 import productService from '../services/ProductService';
 import PremiumLoader from '../components/PremiumLoader';
 import { COLORS, POS_COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../theme/theme';
+import { ROLE_IDS, resolveRoleId, isDeliveryRole } from '../config/roles';
 
 const METODO_PAGO_LABELS = {
   efectivo: 'Efectivo',
   tarjeta: 'Tarjeta',
   transferencia: 'Transferencia',
-  pendiente: 'Pago Pendiente',
+  qr: 'QR',
+  pendiente: 'QR',
 };
 
 export default function DeliveryScreen({
   userProfile,
   onNavigateCajero,
   onNavigateCocina,
+  onLogout,
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const isMobile = windowWidth < 600;
+
+  const rolId = resolveRoleId(userProfile);
+  const esRolDelivery = rolId === ROLE_IDS.DELIVERY || isDeliveryRole(userProfile);
 
   const [pedidos, setPedidos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +91,11 @@ export default function DeliveryScreen({
 
   const handleLogout = async () => {
     try {
-      await authService.logout();
+      if (onLogout) {
+        await onLogout();
+      } else {
+        await authService.logout();
+      }
     } catch (error) {
       console.error('Error al cerrar sesión:', error.message);
     }
@@ -281,7 +291,7 @@ export default function DeliveryScreen({
             >
               <View style={styles.mapsCopy}>
                 <Text style={[styles.mapsActionTitle, isMobile && styles.mapsActionTitleMobile]}>
-                  Abrir ubicación en Google Maps
+                  Ver ubicación
                 </Text>
                 <Text style={styles.mapsActionUrl} numberOfLines={1}>
                   {infoEntrega.ubicacionUrl || infoEntrega.direccion}
@@ -318,6 +328,13 @@ export default function DeliveryScreen({
                   <Text style={[styles.itemName, isMobile && styles.itemNameMobile]}>
                     {infoDetalle.nombreBase}
                   </Text>
+                  {infoDetalle.esMitadYMitad ? (
+                    <View style={styles.bordeDeliveryBadge}>
+                      <Text style={styles.bordeDeliveryBadgeText}>
+                        2 SABORES
+                      </Text>
+                    </View>
+                  ) : null}
                   {infoDetalle.conBordeRelleno ? (
                     <View style={styles.bordeDeliveryBadge}>
                       <Text style={styles.bordeDeliveryBadgeText}>
@@ -391,7 +408,7 @@ export default function DeliveryScreen({
           </Text>
         </View>
         <View style={[styles.headerActions, isMobile && styles.headerActionsMobile]}>
-          {onNavigateCajero ? (
+          {!esRolDelivery && onNavigateCajero ? (
             <TouchableOpacity
               style={[styles.headerActionButton, isMobile && styles.headerActionButtonMobile]}
               onPress={onNavigateCajero}
@@ -401,7 +418,7 @@ export default function DeliveryScreen({
               </Text>
             </TouchableOpacity>
           ) : null}
-          {onNavigateCocina ? (
+          {!esRolDelivery && onNavigateCocina ? (
             <TouchableOpacity
               style={[styles.headerActionButton, isMobile && styles.headerActionButtonMobile]}
               onPress={onNavigateCocina}
@@ -453,7 +470,7 @@ export default function DeliveryScreen({
                     style={[
                       styles.sucursalFilterButton,
                       selectedSucursalId === 'all' &&
-                        styles.sucursalFilterButtonSelected,
+                      styles.sucursalFilterButtonSelected,
                     ]}
                     onPress={() => setSelectedSucursalId('all')}
                   >
@@ -461,7 +478,7 @@ export default function DeliveryScreen({
                       style={[
                         styles.sucursalFilterButtonText,
                         selectedSucursalId === 'all' &&
-                          styles.sucursalFilterButtonTextSelected,
+                        styles.sucursalFilterButtonTextSelected,
                       ]}
                     >
                       Todos
@@ -473,7 +490,7 @@ export default function DeliveryScreen({
                       style={[
                         styles.sucursalFilterButton,
                         selectedSucursalId === suc.id &&
-                          styles.sucursalFilterButtonSelected,
+                        styles.sucursalFilterButtonSelected,
                       ]}
                       onPress={() => setSelectedSucursalId(suc.id)}
                     >
@@ -481,7 +498,7 @@ export default function DeliveryScreen({
                         style={[
                           styles.sucursalFilterButtonText,
                           selectedSucursalId === suc.id &&
-                            styles.sucursalFilterButtonTextSelected,
+                          styles.sucursalFilterButtonTextSelected,
                         ]}
                       >
                         {suc.nombre}
@@ -496,9 +513,6 @@ export default function DeliveryScreen({
             <View style={[styles.sectionHeaderRow, isMobile && styles.sectionHeaderRowMobile]}>
               <Text style={[styles.sectionTitle, isMobile && styles.sectionTitleMobile]}>
                 Listos para Entregar ({listosParaEnvio.length})
-              </Text>
-              <Text style={[styles.sectionHint, isMobile && styles.sectionHintMobile]}>
-                Ordenados por llegada (el más antiguo arriba)
               </Text>
             </View>
 

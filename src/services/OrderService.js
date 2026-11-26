@@ -23,7 +23,7 @@ class OrderService {
    * @param {string} opciones.mesa
    * @param {string} opciones.cliente
    * @param {string} opciones.notas
-   * @param {string} opciones.metodoPago - 'efectivo'|'tarjeta'|'transferencia'|'pendiente'
+   * @param {string} opciones.metodoPago - 'efectivo'|'tarjeta'|'transferencia'|'qr'
    * @param {string} opciones.sucursalId
    * @param {string} opciones.usuarioId
    * @returns {object} El pedido creado.
@@ -81,8 +81,12 @@ class OrderService {
         producto_id: item.producto.id,
         cantidad: item.cantidad,
         precio: item.producto.precio,
+        esMitadYMitad: Boolean(item.producto.esMitadYMitad),
+        saboresLabel: item.producto.saboresLabel || null,
+        segundaMitadNombre: item.producto.segundaMitadNombre || null,
         conBordeRelleno: Boolean(item.producto.conBordeRelleno),
         precioBorde: Number(item.producto.precioBorde || 0),
+        nombreBase: item.producto.nombreOriginal || item.producto.nombre,
         nombreMostrar: item.producto.nombre,
       })),
     };
@@ -162,10 +166,10 @@ class OrderService {
   }
 
   /**
-   * Obtiene el nombre y metadatos de variante (ej. Borde Catupiry) de una línea de detalle_pedido.
+   * Obtiene el nombre y metadatos de variante (ej. Mitad y Mitad + Borde Catupiry) de una línea de detalle_pedido.
    */
   obtenerInfoDetalle(pedido, detalle, index = 0) {
-    const nombreBase = detalle?.productos?.nombre || 'Producto';
+    const nombreProdTabla = detalle?.productos?.nombre || 'Producto';
     const info = this.extraerDatosEntrega(pedido);
     const itemsMeta = info.detallesItems || [];
 
@@ -176,7 +180,9 @@ class OrderService {
       Number(porIndice.cantidad) === Number(detalle?.cantidad)
     ) {
       return {
-        nombreBase,
+        nombreBase: porIndice.nombreBase || nombreProdTabla,
+        esMitadYMitad: Boolean(porIndice.esMitadYMitad),
+        saboresLabel: porIndice.saboresLabel || null,
         conBordeRelleno: Boolean(porIndice.conBordeRelleno),
         etiquetaBorde: porIndice.conBordeRelleno ? 'Borde Catupiry' : null,
       };
@@ -184,21 +190,25 @@ class OrderService {
 
     const coincidencia = itemsMeta.find(
       (m) =>
-        m.conBordeRelleno &&
+        (m.conBordeRelleno || m.esMitadYMitad) &&
         Number(m.precio) === Number(detalle?.precio) &&
         Number(m.cantidad) === Number(detalle?.cantidad)
     );
 
     if (coincidencia) {
       return {
-        nombreBase,
-        conBordeRelleno: true,
-        etiquetaBorde: 'Borde Catupiry',
+        nombreBase: coincidencia.nombreBase || nombreProdTabla,
+        esMitadYMitad: Boolean(coincidencia.esMitadYMitad),
+        saboresLabel: coincidencia.saboresLabel || null,
+        conBordeRelleno: Boolean(coincidencia.conBordeRelleno),
+        etiquetaBorde: coincidencia.conBordeRelleno ? 'Borde Catupiry' : null,
       };
     }
 
     return {
-      nombreBase,
+      nombreBase: nombreProdTabla,
+      esMitadYMitad: false,
+      saboresLabel: null,
       conBordeRelleno: false,
       etiquetaBorde: null,
     };

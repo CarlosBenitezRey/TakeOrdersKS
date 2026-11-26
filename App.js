@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Platform } from 'react-native';
 import authService from './src/services/AuthService';
 import LoginScreen from './src/screens/LoginScreen';
 import CajeroScreen from './src/screens/CajeroScreen';
@@ -6,6 +7,47 @@ import CocinaScreen from './src/screens/CocinaScreen';
 import DeliveryScreen from './src/screens/DeliveryScreen';
 import BalanceScreen from './src/screens/admin/BalanceScreen';
 import PremiumLoader from './src/components/PremiumLoader';
+import {
+  ROLE_IDS,
+  resolveRoleId,
+  isDeliveryRole,
+  isCocinaRole,
+  isAdminOnlyRole,
+} from './src/config/roles';
+
+// Eliminar el borde/outline azul por defecto del navegador al hacer foco en inputs
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const styleId = 'takeorders-no-focus-outline';
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.textContent = `
+      input, textarea, select {
+        outline: none !important;
+        outline-style: none !important;
+        outline-width: 0 !important;
+      }
+      input:focus, input:focus-visible,
+      textarea:focus, textarea:focus-visible,
+      select:focus, select:focus-visible {
+        outline: none !important;
+        outline-style: none !important;
+        outline-width: 0 !important;
+      }
+      input:-webkit-autofill,
+      input:-webkit-autofill:hover,
+      input:-webkit-autofill:focus,
+      input:-webkit-autofill:active {
+        -webkit-box-shadow: 0 0 0 1000px #F7F9F7 inset !important;
+        box-shadow: 0 0 0 1000px #F7F9F7 inset !important;
+        -webkit-text-fill-color: #17231C !important;
+        caret-color: #17231C !important;
+        border-radius: 13px !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+}
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -18,7 +60,11 @@ export default function App() {
     authService.getSesionActual().then((session) => {
       setSession(session);
       if (session) {
-        cargarPerfil(session.user.id, session.user.email);
+        cargarPerfil(
+          session.user.id,
+          session.user.email,
+          session.user.user_metadata
+        );
       } else {
         setCheckingAuth(false);
       }
@@ -28,7 +74,11 @@ export default function App() {
     const subscription = authService.suscribirCambiosAuth((_event, session) => {
       setSession(session);
       if (session) {
-        cargarPerfil(session.user.id, session.user.email);
+        cargarPerfil(
+          session.user.id,
+          session.user.email,
+          session.user.user_metadata
+        );
       } else {
         setUserProfile(null);
         setCheckingAuth(false);
@@ -38,9 +88,9 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  const cargarPerfil = async (userId, userEmail) => {
+  const cargarPerfil = async (userId, userEmail, userMeta = null) => {
     try {
-      const perfil = await authService.cargarPerfil(userId, userEmail);
+      const perfil = await authService.cargarPerfil(userId, userEmail, userMeta);
       setUserProfile(perfil);
     } catch (error) {
       console.warn('Error al cargar perfil en App.js:', error.message);
@@ -51,6 +101,18 @@ export default function App() {
 
   const handleLoginSuccess = (perfil) => {
     setUserProfile(perfil);
+  };
+
+  const handleLogoutSession = async () => {
+    try {
+      await authService.logout();
+    } catch (error) {
+      console.warn('Error al cerrar sesión en App.js:', error.message);
+    } finally {
+      setSession(null);
+      setUserProfile(null);
+      setCurrentView('cajero');
+    }
   };
 
   // Splash loader mientras se recupera el estado de sesión
@@ -69,24 +131,31 @@ export default function App() {
     return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
   }
 
-  const rolUsuario = userProfile?.rol?.toLowerCase()?.trim();
+  const rolId = resolveRoleId(userProfile);
+  const esRolDelivery = rolId === ROLE_IDS.DELIVERY || isDeliveryRole(userProfile);
 
-  // Rol admin: acceso exclusivo a finanzas y gestión (sin Cocina ni Cajero)
-  if (rolUsuario === 'admin') {
+  // Rol admin (id = 2): acceso exclusivo a finanzas y gestión (sin Cocina ni Cajero)
+  if (rolId === ROLE_IDS.ADMIN || isAdminOnlyRole(userProfile)) {
     return <BalanceScreen userProfile={userProfile} />;
   }
 
-  // Rol delivery / repartidor: acceso directo a DeliveryScreen
-  if (rolUsuario === 'delivery' || rolUsuario === 'repartidor') {
-    return <DeliveryScreen userProfile={userProfile} />;
+  // Rol delivery (id = 5): acceso exclusivo a DeliveryScreen (sin botones Cajero ni Cocina)
+  if (esRolDelivery) {
+    return (
+      <DeliveryScreen
+        userProfile={userProfile}
+        onLogout={handleLogoutSession}
+      />
+    );
   }
 
-  // Rol cocina / cocinero: acceso directo a CocinaScreen (y puede ver Delivery)
-  if (rolUsuario === 'cocina' || rolUsuario === 'cocinero') {
+  // Rol cocinero (id = 4): acceso directo a CocinaScreen (y puede ver Delivery)
+  if (rolId === ROLE_IDS.COCINERO || isCocinaRole(userProfile)) {
     return currentView === 'delivery' ? (
       <DeliveryScreen
         userProfile={userProfile}
         onNavigateCocina={() => setCurrentView('cocina')}
+        onLogout={handleLogoutSession}
       />
     ) : (
       <CocinaScreen
@@ -112,6 +181,7 @@ export default function App() {
         userProfile={userProfile}
         onNavigateCajero={() => setCurrentView('cajero')}
         onNavigateCocina={() => setCurrentView('cocina')}
+        onLogout={handleLogoutSession}
       />
     );
   }

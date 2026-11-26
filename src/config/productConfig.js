@@ -9,7 +9,7 @@ const expoConfig = appManifest?.expo || {};
  */
 export const PRODUCT_CONFIG = {
   id: expoConfig.slug || 'takeordersks',
-  name: expoConfig.name || 'TakeOrdersKS',
+  name: expoConfig.name || 'TakeOrders',
   logo: require('../../assets/branding/takeorders-logo.png'),
   subtitle: 'Sistema de gestión gastronómica',
   tagline: 'Gestión gastronómica profesional',

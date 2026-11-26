@@ -1,5 +1,10 @@
 import { supabase } from './supabase';
 import usuarioRepository from '../repositories/UsuarioRepository';
+import {
+  ROLE_IDS,
+  resolveRoleId,
+  getRoleCode,
+} from '../config/roles';
 
 /**
  * AuthService
@@ -33,12 +38,12 @@ class AuthService {
 
     if (error) throw this._traducirError(error);
 
-    // Buscar el perfil en la tabla usuarios
-    const perfil = await usuarioRepository.getPerfilById(data.user.id);
-
-    if (!perfil) {
-      throw new Error('Usuario no encontrado en el sistema. Contacta al administrador.');
-    }
+    // Buscar el perfil en la tabla usuarios (con respaldo por email/metadata)
+    const perfil = await this.cargarPerfil(
+      data.user.id,
+      data.user.email,
+      data.user.user_metadata
+    );
 
     return { user: data.user, perfil };
   }
@@ -63,22 +68,35 @@ class AuthService {
 
   /**
    * Carga el perfil de usuario, con fallback si no existe en la tabla `usuarios`.
+   * Garantiza que el perfil retornado siempre incluya `rol_id` numérico y `rol`.
    * @param {string} userId    - UUID del usuario autenticado.
    * @param {string} userEmail - Email del usuario (usado para generar nombre de fallback).
+   * @param {object} userMeta  - Metadata opcional de Supabase Auth.
    * @returns {object} El perfil del usuario (real o fallback).
    */
-  async cargarPerfil(userId, userEmail) {
+  async cargarPerfil(userId, userEmail, userMeta = null) {
     try {
-      const perfil = await usuarioRepository.getPerfilById(userId);
+      const perfil = await usuarioRepository.getPerfilById(userId, userEmail);
 
-      if (perfil) return perfil;
+      if (perfil) {
+        const rolId = resolveRoleId({
+          rol_id: perfil.rol_id ?? userMeta?.rol_id,
+          rol: perfil.rol || userMeta?.rol,
+          roles: perfil.roles,
+        });
+        return {
+          ...perfil,
+          rol_id: rolId,
+          rol: getRoleCode(rolId),
+        };
+      }
 
       // Fallback: construir un perfil mínimo si no existe en la tabla
       console.warn('Perfil no encontrado en tabla "usuarios", usando fallback.');
-      return this._crearPerfilFallback(userId, userEmail);
+      return this._crearPerfilFallback(userId, userEmail, userMeta);
     } catch (error) {
       console.warn('Error al cargar perfil, usando fallback:', error.message);
-      return this._crearPerfilFallback(userId, userEmail);
+      return this._crearPerfilFallback(userId, userEmail, userMeta);
     }
   }
 
@@ -97,13 +115,31 @@ class AuthService {
   /**
    * Construye un perfil mínimo de fallback cuando el registro no existe en la BD.
    */
-  _crearPerfilFallback(userId, userEmail) {
+  _crearPerfilFallback(userId, userEmail, userMeta = null) {
+    const emailLower = (userEmail || '').toLowerCase();
+    let rolIdInferido = null;
+
+    if (userMeta?.rol_id || userMeta?.rol) {
+      rolIdInferido = resolveRoleId(userMeta);
+    } else if (emailLower.includes('delivery') || emailLower.includes('repartidor')) {
+      rolIdInferido = ROLE_IDS.DELIVERY;
+    } else if (emailLower.includes('cocina') || emailLower.includes('cocinero')) {
+      rolIdInferido = ROLE_IDS.COCINERO;
+    } else if (emailLower.includes('superadmin')) {
+      rolIdInferido = ROLE_IDS.SUPERADMIN;
+    } else if (emailLower.includes('admin')) {
+      rolIdInferido = ROLE_IDS.ADMIN;
+    } else {
+      rolIdInferido = ROLE_IDS.CAJERO;
+    }
+
     return {
       id: userId,
-      nombre: userEmail ? userEmail.split('@')[0] : 'Usuario',
-      rol: 'cajero',
+      nombre: userMeta?.nombre || (userEmail ? userEmail.split('@')[0] : 'Usuario'),
+      rol_id: rolIdInferido,
+      rol: getRoleCode(rolIdInferido),
       email: userEmail || '',
-      sucursal_id: null,
+      sucursal_id: userMeta?.sucursal_id || null,
     };
   }
 

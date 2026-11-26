@@ -41,6 +41,7 @@ import {
 } from '../theme/theme';
 import { getProductImage, APP_ICONS, getCategoryIcon } from '../theme/assets';
 import { PRODUCT_CONFIG } from '../config/productConfig';
+import { hasAdminAccess, getRoleLabel } from '../config/roles';
 
 // ─── Utilidades de formato y estética estilo Spotify ──────────────────────────
 
@@ -164,21 +165,28 @@ export default function CajeroScreen({
 
   // Estado de estadísticas (solo admins)
   const [isStatsVisible, setIsStatsVisible] = useState(false);
+  const [statsInitialTab, setStatsInitialTab] = useState('estado_resultados');
   const [loadingStats, setLoadingStats] = useState(false);
   const [stats, setStats] = useState({
     totalVentas: 0,
     productosMasVendidos: [],
-    metodosPago: { efectivo: 0, tarjeta: 0, transferencia: 0, pendiente: 0 },
+    metodosPago: { efectivo: 0, tarjeta: 0, transferencia: 0, qr: 0 },
     transacciones: [],
   });
 
   // Estado de módulos admin y facturación
   const [isPersonalVisible, setIsPersonalVisible] = useState(false);
+  const [personalInitialOpenForm, setPersonalInitialOpenForm] = useState(false);
   const [isPagosVisible, setIsPagosVisible] = useState(false);
+  const [pagosInitialTab, setPagosInitialTab] = useState('salarios');
+  const [pagosInitialModal, setPagosInitialModal] = useState(null);
   const [isFacturasVisible, setIsFacturasVisible] = useState(false);
   const [isCmsVisible, setIsCmsVisible] = useState(false);
+  const [cmsInitialTab, setCmsInitialTab] = useState('platos');
   const [ultimoComprobante, setUltimoComprobante] = useState(null);
   const [pizzaModalProducto, setPizzaModalProducto] = useState(null);
+  const [pizzaSegundaMitad, setPizzaSegundaMitad] = useState(null);
+  const [pizzaConBorde, setPizzaConBorde] = useState(false);
   const [clienteRuc, setClienteRuc] = useState('');
   const [condicionVenta, setCondicionVenta] = useState('contado');
   const [rucLookup, setRucLookup] = useState({
@@ -189,9 +197,7 @@ export default function CajeroScreen({
   const rucRequestId = useRef(0);
   const rucAbortController = useRef(null);
 
-  const esAdmin = ['superadmin', 'admin'].includes(
-    userProfile?.rol?.toLowerCase()?.trim()
-  );
+  const esAdmin = hasAdminAccess(userProfile);
 
   // ─── Carga inicial ────────────────────────────────────────────────────────────
 
@@ -251,20 +257,28 @@ export default function CajeroScreen({
 
     if (permiteBorde) {
       setPizzaModalProducto(producto);
+      setPizzaSegundaMitad(null);
+      setPizzaConBorde(false);
       return;
     }
 
     agregarProducto(producto);
   };
 
-  const agregarPizzaConOpcionBorde = (conBordeRelleno) => {
-    if (!pizzaModalProducto) return;
-    const variante = carritoService.crearVariantePizza(
-      pizzaModalProducto,
-      conBordeRelleno
-    );
-    agregarProducto(variante);
+  const cerrarModalPizza = () => {
     setPizzaModalProducto(null);
+    setPizzaSegundaMitad(null);
+    setPizzaConBorde(false);
+  };
+
+  const confirmarAgregarPizzaPersonalizada = () => {
+    if (!pizzaModalProducto) return;
+    const variante = carritoService.crearVariantePizza(pizzaModalProducto, {
+      conBordeRelleno: pizzaConBorde,
+      segundaMitad: pizzaSegundaMitad,
+    });
+    agregarProducto(variante);
+    cerrarModalPizza();
   };
 
   const disminuirProducto = (producto) => {
@@ -517,10 +531,7 @@ export default function CajeroScreen({
     <View style={[styles.cartItemCard, isMobile && styles.cartItemCardMobile]}>
       <View style={[styles.cartItemInfo, isMobile && styles.cartItemInfoMobile]}>
         <Image
-          source={getProductImage(
-            item.producto.nombreOriginal || item.producto.nombre,
-            item.producto.imagen_url
-          )}
+          source={getProductImage(item.producto)}
           style={styles.cartItemImage}
           resizeMode="cover"
         />
@@ -528,32 +539,17 @@ export default function CajeroScreen({
           <Text style={styles.cartItemName} numberOfLines={2}>
             {item.producto.nombreOriginal || item.producto.nombre}
           </Text>
-          {item.producto.bordeLabel ? (
-            <View
-              style={[
-                styles.cartCrustBadge,
-                item.producto.conBordeRelleno && styles.cartCrustBadgeStuffed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.cartCrustBadgeText,
-                  item.producto.conBordeRelleno && styles.cartCrustBadgeTextStuffed,
-                ]}
-              >
-                {item.producto.conBordeRelleno
-                  ? `Borde relleno Catupiry (+Gs. ${formatPrice(
-                    item.producto.precioBorde || 10000
-                  )})`
-                  : 'Borde normal'}
-              </Text>
+          {item.producto.conBordeRelleno ? (
+            <View style={styles.cartBadgesRow}>
+              <View style={[styles.cartCrustBadge, styles.cartCrustBadgeStuffed]}>
+                <Text style={[styles.cartCrustBadgeText, styles.cartCrustBadgeTextStuffed]}>
+                  Borde relleno Catupiry
+                </Text>
+              </View>
             </View>
           ) : null}
           <Text style={styles.cartItemPrice}>
             Gs. {formatPrice(item.producto.precio * item.cantidad)}
-          </Text>
-          <Text style={styles.cartItemUnitPrice}>
-            Gs. {formatPrice(item.producto.precio)} por unidad
           </Text>
         </View>
       </View>
@@ -604,8 +600,7 @@ export default function CajeroScreen({
   const renderOrderForm = () => (
     <View style={[styles.modalFormContainer, isMobile && styles.modalFormContainerMobile]}>
       <View style={styles.formSectionHeading}>
-        <Text style={styles.formSectionEyebrow}>DATOS DEL PEDIDO</Text>
-        <Text style={styles.formSectionTitle}>Entrega y facturación</Text>
+        <Text style={styles.formSectionTitle}>Datos del pedido</Text>
       </View>
 
       {/* Selector de Modalidad: Local | Retiro | Delivery */}
@@ -648,7 +643,7 @@ export default function CajeroScreen({
             <Text style={styles.formInputLabel}>Mesa / destino</Text>
             <TextInput
               style={styles.formInput}
-              placeholder="Ej. Mesa 4 o Barra"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={mesa}
               onChangeText={setMesa}
@@ -658,7 +653,7 @@ export default function CajeroScreen({
             <Text style={styles.formInputLabel}>Cliente / razón social</Text>
             <TextInput
               style={styles.formInput}
-              placeholder="Nombre o se completa con RUC"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={cliente}
               onChangeText={setCliente}
@@ -673,7 +668,7 @@ export default function CajeroScreen({
             <Text style={styles.formInputLabel}>Nombre del cliente</Text>
             <TextInput
               style={styles.formInput}
-              placeholder="Quién retira el pedido"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={cliente}
               onChangeText={setCliente}
@@ -683,7 +678,7 @@ export default function CajeroScreen({
             <Text style={styles.formInputLabel}>Teléfono (opcional)</Text>
             <TextInput
               style={styles.formInput}
-              placeholder="Ej. 0981 123 456"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={telefonoDelivery}
               onChangeText={setTelefonoDelivery}
@@ -714,7 +709,7 @@ export default function CajeroScreen({
               <Text style={styles.formInputLabel}>Número de teléfono</Text>
               <TextInput
                 style={styles.formInput}
-                placeholder="Ej. 0981 123 456"
+                placeholder=""
                 placeholderTextColor={POS_COLORS.muted}
                 value={telefonoDelivery}
                 onChangeText={setTelefonoDelivery}
@@ -727,7 +722,7 @@ export default function CajeroScreen({
             <Text style={styles.formInputLabel}>Dirección / Referencia de la casa</Text>
             <TextInput
               style={styles.formInput}
-              placeholder="Ej. Av. Mcal. López casi San Martín, portón negro"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={direccionDelivery}
               onChangeText={setDireccionDelivery}
@@ -749,7 +744,7 @@ export default function CajeroScreen({
 
             <TextInput
               style={styles.formInput}
-              placeholder="Pegá aquí el link de Google Maps (https://maps.app.goo.gl/...)"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={ubicacionUrl}
               onChangeText={setUbicacionUrl}
@@ -772,7 +767,7 @@ export default function CajeroScreen({
           >
             <TextInput
               style={styles.rucInput}
-              placeholder="Ej. 80024191-6"
+              placeholder=""
               placeholderTextColor={POS_COLORS.muted}
               value={clienteRuc}
               onChangeText={handleRucChange}
@@ -884,7 +879,7 @@ export default function CajeroScreen({
           ['efectivo', 'Efectivo'],
           ['tarjeta', 'Tarjeta'],
           ['transferencia', 'Transfer.'],
-          ['pendiente', 'Pendiente'],
+          ['qr', 'QR'],
         ].map(([value, label]) => (
           <TouchableOpacity
             key={value}
@@ -909,7 +904,7 @@ export default function CajeroScreen({
       <Text style={styles.formInputLabel}>Notas para cocina</Text>
       <TextInput
         style={[styles.formInput, styles.notesInput]}
-        placeholder="Ej. Sin cebolla, cortar en porciones..."
+        placeholder=""
         placeholderTextColor={POS_COLORS.muted}
         value={notas}
         onChangeText={setNotas}
@@ -973,12 +968,6 @@ export default function CajeroScreen({
                 closeDrawer(onSwitchView);
               },
             },
-            {
-              label: 'Control de Preparación',
-              onPress: () => {
-                closeDrawer(onSwitchView);
-              },
-            },
           ],
         },
       ]
@@ -988,7 +977,7 @@ export default function CajeroScreen({
         {
           id: 'delivery',
           label: 'Delivery',
-          icon: APP_ICONS.kitchen,
+          icon: APP_ICONS.delivery,
           pill: 'Pantalla de Delivery',
           onPillPress: () => {
             closeDrawer(onNavigateDelivery);
@@ -996,12 +985,6 @@ export default function CajeroScreen({
           items: [
             {
               label: 'Pedidos Listos para Envío',
-              onPress: () => {
-                closeDrawer(onNavigateDelivery);
-              },
-            },
-            {
-              label: 'Rutas y Ubicaciones Maps',
               onPress: () => {
                 closeDrawer(onNavigateDelivery);
               },
@@ -1018,25 +1001,37 @@ export default function CajeroScreen({
           icon: APP_ICONS.statistics,
           pill: 'Balance y Finanzas',
           onPillPress: () => {
-            closeDrawer(() => setIsStatsVisible(true));
+            closeDrawer(() => {
+              setStatsInitialTab('estado_resultados');
+              setIsStatsVisible(true);
+            });
           },
           items: [
             {
               label: 'Métricas de Ventas',
               onPress: () => {
-                closeDrawer(() => setIsStatsVisible(true));
+                closeDrawer(() => {
+                  setStatsInitialTab('estado_resultados');
+                  setIsStatsVisible(true);
+                });
               },
             },
             {
               label: 'Arqueo de Caja',
               onPress: () => {
-                closeDrawer(() => setIsStatsVisible(true));
+                closeDrawer(() => {
+                  setStatsInitialTab('arqueo_caja');
+                  setIsStatsVisible(true);
+                });
               },
             },
             {
               label: 'Desglose de Cobros',
               onPress: () => {
-                closeDrawer(() => setIsStatsVisible(true));
+                closeDrawer(() => {
+                  setStatsInitialTab('ventas_productos');
+                  setIsStatsVisible(true);
+                });
               },
             },
           ],
@@ -1047,25 +1042,38 @@ export default function CajeroScreen({
           icon: APP_ICONS.userDefault,
           pill: 'Gestión de Personal',
           onPillPress: () => {
-            closeDrawer(() => setIsPersonalVisible(true));
+            closeDrawer(() => {
+              setPersonalInitialOpenForm(false);
+              setIsPersonalVisible(true);
+            });
           },
           items: [
             {
               label: 'Plantel de Empleados',
               onPress: () => {
-                closeDrawer(() => setIsPersonalVisible(true));
+                closeDrawer(() => {
+                  setPersonalInitialOpenForm(false);
+                  setIsPersonalVisible(true);
+                });
               },
             },
             {
               label: 'Registrar Empleado',
               onPress: () => {
-                closeDrawer(() => setIsPersonalVisible(true));
+                closeDrawer(() => {
+                  setPersonalInitialOpenForm(true);
+                  setIsPersonalVisible(true);
+                });
               },
             },
             {
               label: 'Control de Salarios',
               onPress: () => {
-                closeDrawer(() => setIsPersonalVisible(true));
+                closeDrawer(() => {
+                  setPagosInitialTab('salarios');
+                  setPagosInitialModal(null);
+                  setIsPagosVisible(true);
+                });
               },
             },
           ],
@@ -1076,7 +1084,11 @@ export default function CajeroScreen({
           icon: APP_ICONS.statistics,
           pill: 'Pagos y Proveedores',
           onPillPress: () => {
-            closeDrawer(() => setIsPagosVisible(true));
+            closeDrawer(() => {
+              setPagosInitialTab('proveedores');
+              setPagosInitialModal(null);
+              setIsPagosVisible(true);
+            });
           },
           items: [
             {
@@ -1088,13 +1100,21 @@ export default function CajeroScreen({
             {
               label: 'Directorio de Proveedores',
               onPress: () => {
-                closeDrawer(() => setIsPagosVisible(true));
+                closeDrawer(() => {
+                  setPagosInitialTab('proveedores');
+                  setPagosInitialModal(null);
+                  setIsPagosVisible(true);
+                });
               },
             },
             {
               label: 'Registro de Gastos',
               onPress: () => {
-                closeDrawer(() => setIsPagosVisible(true));
+                closeDrawer(() => {
+                  setPagosInitialTab('proveedores');
+                  setPagosInitialModal('gasto');
+                  setIsPagosVisible(true);
+                });
               },
             },
           ],
@@ -1105,25 +1125,28 @@ export default function CajeroScreen({
           icon: APP_ICONS.hamburguesa || APP_ICONS.todos,
           pill: 'CMS Menú y Precios',
           onPillPress: () => {
-            closeDrawer(() => setIsCmsVisible(true));
+            closeDrawer(() => {
+              setCmsInitialTab('platos');
+              setIsCmsVisible(true);
+            });
           },
           items: [
             {
-              label: 'Modificar Platos y Precios',
+              label: 'Modificar Productos y Precios',
               onPress: () => {
-                closeDrawer(() => setIsCmsVisible(true));
+                closeDrawer(() => {
+                  setCmsInitialTab('platos');
+                  setIsCmsVisible(true);
+                });
               },
             },
             {
               label: 'Administrar Categorías',
               onPress: () => {
-                closeDrawer(() => setIsCmsVisible(true));
-              },
-            },
-            {
-              label: 'Control de Disponibilidad',
-              onPress: () => {
-                closeDrawer(() => setIsCmsVisible(true));
+                closeDrawer(() => {
+                  setCmsInitialTab('categorias');
+                  setIsCmsVisible(true);
+                });
               },
             },
           ],
@@ -1135,7 +1158,7 @@ export default function CajeroScreen({
       label: 'Cuenta',
       icon: APP_ICONS.admin,
       pill: userProfile?.nombre || 'Mi Perfil',
-      pillSubtitle: userProfile?.rol?.toUpperCase() || 'CAJERO',
+      pillSubtitle: getRoleLabel(userProfile).toUpperCase(),
       onPillPress: () => { },
       items: [
         {
@@ -1382,7 +1405,7 @@ export default function CajeroScreen({
                     ]}
                   >
                     <Image
-                      source={getProductImage(item.nombre, item.imagen_url)}
+                      source={getProductImage(item)}
                       style={styles.productImage}
                       resizeMode="cover"
                     />
@@ -1504,89 +1527,292 @@ export default function CajeroScreen({
         </View>
       )}
 
-      {/* ── MODAL RÁPIDO DE BORDE PARA PIZZAS ─────────────────────────────── */}
+      {/* ── MODAL RÁPIDO DE PERSONALIZACIÓN DE PIZZA (2 SABORES + BORDE) ─── */}
       <Modal
         visible={pizzaModalProducto !== null}
         animationType="fade"
         transparent={true}
-        onRequestClose={() => setPizzaModalProducto(null)}
+        onRequestClose={cerrarModalPizza}
       >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
-          onPress={() => setPizzaModalProducto(null)}
+          onPress={cerrarModalPizza}
         >
           <TouchableOpacity
             style={styles.pizzaModalContainer}
             activeOpacity={1}
             onPress={(e) => e?.stopPropagation?.()}
           >
-            <View style={styles.pizzaModalHeader}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={styles.modalEyebrow}>SELECCIONAR TIPO DE PIZZA</Text>
-                <Text style={styles.pizzaModalTitle} numberOfLines={2}>
-                  {pizzaModalProducto?.nombre}
-                </Text>
-                <Text style={styles.pizzaModalSubtitle}>
-                  Elegí el tipo de borde para agregar al pedido
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.closeModalButton}
-                onPress={() => setPizzaModalProducto(null)}
-              >
-                <Text style={styles.closeModalButtonText}>✕</Text>
-              </TouchableOpacity>
-            </View>
+            {(() => {
+              const precio1 = Number(pizzaModalProducto?.precio || 0);
+              const precio2 = pizzaSegundaMitad
+                ? Number(pizzaSegundaMitad?.precio || 0)
+                : 0;
+              const precioBaseMayor = Math.max(precio1, precio2);
 
-            <View style={styles.pizzaOptionsBody}>
-              {/* Opción 1: Borde Normal */}
-              <TouchableOpacity
-                style={styles.pizzaOptionCard}
-                activeOpacity={0.85}
-                onPress={() => agregarPizzaConOpcionBorde(false)}
-              >
-                <View style={styles.pizzaOptionCopy}>
-                  <Text style={styles.pizzaOptionTitle}>Borde normal</Text>
-                  <Text style={styles.pizzaOptionDesc}>
-                    Masa Clásica Tradicional
-                  </Text>
-                </View>
-                <View style={styles.pizzaOptionPricePill}>
-                  <Text style={styles.pizzaOptionPriceText}>
-                    Gs. {formatPrice(pizzaModalProducto?.precio || 0)}
-                  </Text>
-                </View>
-              </TouchableOpacity>
+              const adicionalBorde1 = Number(
+                pizzaModalProducto?.precio_borde_relleno || 10000
+              );
+              const adicionalBorde2 = pizzaSegundaMitad
+                ? Number(pizzaSegundaMitad?.precio_borde_relleno || 10000)
+                : 0;
+              const adicionalBorde = Math.max(adicionalBorde1, adicionalBorde2);
+              const precioFinalPizza =
+                precioBaseMayor + (pizzaConBorde ? adicionalBorde : 0);
 
-              {/* Opción 2: Borde Relleno de Catupiry */}
-              <TouchableOpacity
-                style={[styles.pizzaOptionCard, styles.pizzaOptionCard]}
-                activeOpacity={0.85}
-                onPress={() => agregarPizzaConOpcionBorde(true)}
-              >
-                <View style={styles.pizzaOptionCopy}>
-                  <View style={styles.pizzaOptionBadgeRow}>
-                    <Text style={[styles.pizzaOptionTitle]}>
-                      Con Borde Relleno
-                    </Text>
+              const sabor1Corto = carritoService.limpiarNombreSabor(
+                pizzaModalProducto?.nombre || ''
+              );
+              const sabor2Corto = pizzaSegundaMitad
+                ? carritoService.limpiarNombreSabor(pizzaSegundaMitad.nombre)
+                : null;
+
+              const otrasPizzasDisponibles = productos.filter((p) => {
+                if (!p || p.disponible === false) return false;
+                if (String(p.id) === String(pizzaModalProducto?.id)) return false;
+                const saborP = carritoService
+                  .limpiarNombreSabor(p.nombre || '')
+                  .toLowerCase();
+                if (saborP && saborP === sabor1Corto.toLowerCase()) return false;
+                return (
+                  p.permite_borde_relleno ||
+                  productService.esProductoPizza(p, categorias)
+                );
+              });
+
+              const resumenNombre = pizzaSegundaMitad
+                ? `Pizza Mitad ${sabor1Corto} + Mitad ${sabor2Corto}`
+                : pizzaModalProducto?.nombre || '';
+
+              return (
+                <>
+                  <View style={styles.pizzaModalHeader}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Text style={styles.pizzaModalTitle} numberOfLines={2}>
+                        {resumenNombre}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.closeModalButton}
+                      onPress={cerrarModalPizza}
+                    >
+                      <Text style={styles.closeModalButtonText}>✕</Text>
+                    </TouchableOpacity>
                   </View>
-                  <Text style={styles.pizzaOptionDescStuffed}>
-                    Adicional +Gs.{' '}
-                    {formatPrice(pizzaModalProducto?.precio_borde_relleno || 10000)}
-                  </Text>
-                </View>
-                <View style={[styles.pizzaOptionPricePill]}>
-                  <Text style={[styles.pizzaOptionPriceText]}>
-                    Gs.{' '}
-                    {formatPrice(
-                      Number(pizzaModalProducto?.precio || 0) +
-                      Number(pizzaModalProducto?.precio_borde_relleno || 10000)
-                    )}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </View>
+
+                  <ScrollView
+                    style={styles.pizzaModalScroll}
+                    contentContainerStyle={styles.pizzaOptionsBody}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {/* SECCIÓN 1: CARRUSEL HORIZONTAL DE SEGUNDO SABOR (MITAD Y MITAD) */}
+                    <View style={styles.pizzaSectionBlock}>
+                      <View style={styles.pizzaSectionHeaderRow}>
+                        <Text style={styles.pizzaSectionLabel}>
+                          1. ¿AGREGAR SEGUNDO SABOR? · OPCIONAL
+                        </Text>
+                        {pizzaSegundaMitad ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              accessibilityLabel="Quitar segundo sabor"
+                              style={styles.clearSecondFlavorIconBtn}
+                              onPress={() => setPizzaSegundaMitad(null)}
+                            >
+                              <View style={styles.trashIcon}>
+                                <View style={styles.trashIconLid} />
+                                <View style={styles.trashIconHandle} />
+                                <View style={styles.trashIconBody}>
+                                  <View style={styles.trashIconLine} />
+                                  <View style={styles.trashIconLine} />
+                                </View>
+                              </View>
+                            </TouchableOpacity>
+                          </View>
+                        ) : null}
+                      </View>
+
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.secondFlavorCarousel}
+                      >
+                        {/* Carrusel de otras pizzas disponibles para 2da mitad (sin repetir la seleccionada) */}
+                        {otrasPizzasDisponibles.map((otraPizza) => {
+                          const isSelected =
+                            pizzaSegundaMitad?.id === otraPizza.id;
+                          const saborCorto = carritoService.limpiarNombreSabor(
+                            otraPizza.nombre
+                          );
+                          return (
+                            <TouchableOpacity
+                              key={otraPizza.id}
+                              style={[
+                                styles.carouselFlavorCard,
+                                isSelected && styles.carouselFlavorCardActive,
+                              ]}
+                              activeOpacity={0.85}
+                              onPress={() =>
+                                setPizzaSegundaMitad(
+                                  isSelected ? null : otraPizza
+                                )
+                              }
+                            >
+                              <Image
+                                source={getProductImage(otraPizza)}
+                                style={styles.carouselFlavorImage}
+                                resizeMode="cover"
+                              />
+                              <View style={styles.carouselFlavorInfo}>
+                                <Text
+                                  style={[
+                                    styles.carouselFlavorTitle,
+                                    isSelected &&
+                                    styles.carouselFlavorTitleActive,
+                                  ]}
+                                  numberOfLines={2}
+                                >
+                                  {saborCorto}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.carouselFlavorPrice,
+                                    isSelected &&
+                                    styles.carouselFlavorPriceActive,
+                                  ]}
+                                >
+                                  Gs. {formatPrice(otraPizza.precio)}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+
+                    {/* SECCIÓN 2: TIPO DE BORDE (EN FILA HORIZONTAL) */}
+                    <View style={styles.pizzaSectionBlock}>
+                      <Text style={styles.pizzaSectionLabel}>
+                        2. ELEGIR TIPO DE BORDE
+                      </Text>
+
+                      <View
+                        style={[
+                          styles.pizzaCrustRow,
+                          isMobile && styles.pizzaCrustRowMobile,
+                        ]}
+                      >
+                        {/* Opción A: Borde Normal */}
+                        <TouchableOpacity
+                          style={[
+                            styles.pizzaOptionCard,
+                            !isMobile && styles.pizzaOptionCardHorizontal,
+                            !pizzaConBorde && styles.pizzaOptionCardStuffed,
+                          ]}
+                          activeOpacity={0.85}
+                          onPress={() => setPizzaConBorde(false)}
+                        >
+                          <View style={styles.pizzaOptionCopy}>
+                            <Text
+                              style={[
+                                styles.pizzaOptionTitle,
+                                !pizzaConBorde && styles.pizzaOptionTitleStuffed,
+                              ]}
+                            >
+                              Borde normal
+                            </Text>
+                            <Text style={styles.pizzaOptionDesc}>
+                              Masa Clásica Tradicional
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.pizzaOptionPricePill,
+                              !pizzaConBorde &&
+                              styles.pizzaOptionPricePillStuffed,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.pizzaOptionPriceText,
+                                !pizzaConBorde &&
+                                styles.pizzaOptionPriceTextStuffed,
+                              ]}
+                            >
+                              Gs. {formatPrice(precioBaseMayor)}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+
+                        {/* Opción B: Con Borde Relleno de Catupiry */}
+                        <TouchableOpacity
+                          style={[
+                            styles.pizzaOptionCard,
+                            !isMobile && styles.pizzaOptionCardHorizontal,
+                            pizzaConBorde && styles.pizzaOptionCardStuffed,
+                          ]}
+                          activeOpacity={0.85}
+                          onPress={() => setPizzaConBorde(true)}
+                        >
+                          <View style={styles.pizzaOptionCopy}>
+                            <Text
+                              style={[
+                                styles.pizzaOptionTitle,
+                                pizzaConBorde && styles.pizzaOptionTitleStuffed,
+                              ]}
+                            >
+                              Borde Relleno
+                            </Text>
+                            <Text style={styles.pizzaOptionDescStuffed}>
+                              Masa Con Relleno de Katupiry
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.pizzaOptionPricePill,
+                              pizzaConBorde &&
+                              styles.pizzaOptionPricePillStuffed,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.pizzaOptionPriceText,
+                                pizzaConBorde &&
+                                styles.pizzaOptionPriceTextStuffed,
+                              ]}
+                            >
+                              Gs. {formatPrice(precioBaseMayor + adicionalBorde)}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </ScrollView>
+
+                  {/* PIE HORIZONTAL DEL MODAL DE PIZZA */}
+                  <View
+                    style={[
+                      styles.pizzaModalFooter,
+                      !isMobile && styles.pizzaModalFooterWide,
+                    ]}
+                  >
+                    <TouchableOpacity
+                      style={[
+                        styles.pizzaConfirmButton,
+                        !isMobile && styles.pizzaConfirmButtonWide,
+                      ]}
+                      activeOpacity={0.9}
+                      onPress={confirmarAgregarPizzaPersonalizada}
+                    >
+                      <Text style={styles.pizzaConfirmButtonText}>
+                        Agregar al Pedido
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              );
+            })()}
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
@@ -1610,11 +1836,7 @@ export default function CajeroScreen({
           >
             <View style={[styles.modalHeader, isMobile && styles.modalHeaderMobile]}>
               <View>
-                <Text style={styles.modalEyebrow}>REVISIÓN DEL PEDIDO</Text>
                 <Text style={styles.modalTitle}>Pedido actual</Text>
-                <Text style={styles.modalSubtitle}>
-                  {totalCantidad} {totalCantidad === 1 ? 'unidad' : 'unidades'} · Revisa antes de enviar
-                </Text>
               </View>
               <TouchableOpacity
                 style={styles.closeModalButton}
@@ -1639,7 +1861,6 @@ export default function CajeroScreen({
                 <View style={styles.modalProductsPane}>
                   <View style={styles.paneHeadingRow}>
                     <Text style={styles.paneHeading}>Productos</Text>
-                    <Text style={styles.paneCount}>{carrito.length} líneas</Text>
                   </View>
                   <FlatList
                     data={carrito}
@@ -1717,18 +1938,20 @@ export default function CajeroScreen({
           <Animated.View
             style={[
               styles.dualDrawerContainer,
+              isMobile && styles.dualDrawerContainerMobile,
               { transform: [{ translateX: drawerSlideAnim }] },
             ]}
           >
-            <TouchableOpacity
-              activeOpacity={1}
-              style={styles.dualDrawerInner}
-            >
+            <View style={styles.dualDrawerInner}>
               {/* COLUMNA 1: RAIL LATERAL OSCURO (NAVY) */}
-              <View style={styles.railColumn}>
+              <View style={[styles.railColumn, isMobile && styles.railColumnMobile]}>
                 <ScrollView
+                  style={styles.railScroll}
                   showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.railScrollContent}
+                  contentContainerStyle={[
+                    styles.railScrollContent,
+                    isMobile && styles.railScrollContentMobile,
+                  ]}
                 >
                   {drawerTabs.map((tab) => {
                     const isSelected = currentDrawerTab.id === tab.id;
@@ -1737,6 +1960,7 @@ export default function CajeroScreen({
                         key={tab.id}
                         style={[
                           styles.railTabItem,
+                          isMobile && styles.railTabItemMobile,
                           isSelected && styles.railTabItemSelected,
                         ]}
                         onPress={() => setDrawerActiveTab(tab.id)}
@@ -1746,6 +1970,7 @@ export default function CajeroScreen({
                           source={tab.icon}
                           style={[
                             styles.railTabIcon,
+                            isMobile && styles.railTabIconMobile,
                             {
                               tintColor: isSelected
                                 ? POS_COLORS.primary
@@ -1757,6 +1982,7 @@ export default function CajeroScreen({
                         <Text
                           style={[
                             styles.railTabLabel,
+                            isMobile && styles.railTabLabelMobile,
                             isSelected && styles.railTabLabelSelected,
                           ]}
                           numberOfLines={1}
@@ -1770,27 +1996,38 @@ export default function CajeroScreen({
               </View>
 
               {/* COLUMNA 2: PANEL DE SUBMENÚ (LILAC / LAVENDER) */}
-              <View style={styles.submenuColumn}>
+              <View style={[styles.submenuColumn, isMobile && styles.submenuColumnMobile]}>
                 {/* Botón cerrar sutil */}
-                <TouchableOpacity
-                  style={styles.submenuCloseBtn}
-                  onPress={() => closeDrawer()}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.submenuCloseText}>✕</Text>
-                </TouchableOpacity>
+                <View style={styles.submenuHeaderRow}>
+                  <TouchableOpacity
+                    style={styles.submenuCloseBtn}
+                    onPress={() => closeDrawer()}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.submenuCloseText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
 
                 <ScrollView
+                  style={styles.submenuScroll}
                   showsVerticalScrollIndicator={false}
                   contentContainerStyle={styles.submenuScrollContent}
                 >
                   {/* PILL PRINCIPAL DESTACADO (Tipo "Dashboard" en la referencia) */}
                   <TouchableOpacity
-                    style={styles.submenuMainPill}
+                    style={[
+                      styles.submenuMainPill,
+                      isMobile && styles.submenuMainPillMobile,
+                    ]}
                     onPress={currentDrawerTab.onPillPress}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.submenuMainPillText}>
+                    <Text
+                      style={[
+                        styles.submenuMainPillText,
+                        isMobile && styles.submenuMainPillTextMobile,
+                      ]}
+                    >
                       {currentDrawerTab.pill}
                     </Text>
                     {currentDrawerTab.pillSubtitle && (
@@ -1807,6 +2044,7 @@ export default function CajeroScreen({
                         key={idx}
                         style={[
                           styles.submenuLinkItem,
+                          isMobile && styles.submenuLinkItemMobile,
                           sub.isDanger && styles.submenuLinkItemDanger,
                         ]}
                         onPress={sub.onPress}
@@ -1815,6 +2053,7 @@ export default function CajeroScreen({
                         <Text
                           style={[
                             styles.submenuLinkText,
+                            isMobile && styles.submenuLinkTextMobile,
                             sub.isDanger && styles.submenuLinkDanger,
                           ]}
                         >
@@ -1825,7 +2064,7 @@ export default function CajeroScreen({
                   </View>
                 </ScrollView>
               </View>
-            </TouchableOpacity>
+            </View>
           </Animated.View>
         </View>
       </Modal>
@@ -1839,6 +2078,7 @@ export default function CajeroScreen({
       >
         <BalanceScreen
           userProfile={userProfile}
+          initialTab={statsInitialTab}
           onClose={() => setIsStatsVisible(false)}
         />
       </Modal>
@@ -1881,11 +2121,18 @@ export default function CajeroScreen({
         visible={isPersonalVisible}
         animationType="slide"
         transparent={false}
-        onRequestClose={() => setIsPersonalVisible(false)}
+        onRequestClose={() => {
+          setIsPersonalVisible(false);
+          setPersonalInitialOpenForm(false);
+        }}
       >
         <PersonalScreen
           userProfile={userProfile}
-          onClose={() => setIsPersonalVisible(false)}
+          initialOpenForm={personalInitialOpenForm}
+          onClose={() => {
+            setIsPersonalVisible(false);
+            setPersonalInitialOpenForm(false);
+          }}
         />
       </Modal>
 
@@ -1894,11 +2141,19 @@ export default function CajeroScreen({
         visible={isPagosVisible}
         animationType="slide"
         transparent={false}
-        onRequestClose={() => setIsPagosVisible(false)}
+        onRequestClose={() => {
+          setIsPagosVisible(false);
+          setPagosInitialModal(null);
+        }}
       >
         <PagosScreen
           userProfile={userProfile}
-          onClose={() => setIsPagosVisible(false)}
+          initialTab={pagosInitialTab}
+          initialModal={pagosInitialModal}
+          onClose={() => {
+            setIsPagosVisible(false);
+            setPagosInitialModal(null);
+          }}
         />
       </Modal>
 
@@ -1927,6 +2182,7 @@ export default function CajeroScreen({
       >
         <MenuCmsScreen
           userProfile={userProfile}
+          initialTab={cmsInitialTab}
           onClose={() => {
             setIsCmsVisible(false);
             cargarDatos();
@@ -2662,7 +2918,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: POS_COLORS.line,
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 740,
+    maxHeight: '90%',
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -2671,11 +2928,12 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   pizzaModalHeader: {
+    flexShrink: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingVertical: 13,
     borderBottomWidth: 1,
     borderBottomColor: POS_COLORS.line,
     backgroundColor: POS_COLORS.surfaceStrong,
@@ -2684,21 +2942,204 @@ const styles = StyleSheet.create({
     color: POS_COLORS.ink,
     fontFamily: FONT_BODY,
     fontWeight: '900',
-    fontSize: 20,
-    lineHeight: 24,
+    fontSize: 18,
+    lineHeight: 22,
     letterSpacing: -0.4,
   },
   pizzaModalSubtitle: {
     color: POS_COLORS.muted,
     fontFamily: FONT_BODY,
     fontSize: 12,
-    fontWeight: '600',
-    marginTop: 4,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  pizzaModalScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   pizzaOptionsBody: {
-    padding: 18,
-    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 14,
     backgroundColor: POS_COLORS.canvas,
+  },
+  pizzaSectionBlock: {
+    gap: 8,
+  },
+  pizzaSectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  pizzaSectionLabel: {
+    color: POS_COLORS.muted,
+    fontFamily: FONT_BODY,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  pizzaRuleHint: {
+    color: POS_COLORS.primaryDark,
+    fontFamily: FONT_BODY,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  clearSecondFlavorIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFF5F5',
+    borderWidth: 1,
+    borderColor: '#EFC9CD',
+  },
+  secondFlavorCarousel: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingVertical: 2,
+    paddingRight: 6,
+  },
+  carouselFlavorCard: {
+    width: 158,
+    borderRadius: 14,
+    backgroundColor: POS_COLORS.surfaceStrong,
+    borderWidth: 1.5,
+    borderColor: POS_COLORS.line,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  carouselFlavorCardActive: {
+    backgroundColor: POS_COLORS.primarySoft,
+    borderColor: POS_COLORS.primary,
+    borderWidth: 2,
+  },
+  carouselFlavorImage: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: POS_COLORS.line,
+    flexShrink: 0,
+  },
+  carouselFlavorInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  carouselFlavorBadge: {
+    color: POS_COLORS.muted,
+    fontFamily: FONT_BODY,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    marginBottom: 1,
+  },
+  carouselFlavorBadgeActive: {
+    color: POS_COLORS.primary,
+  },
+  carouselFlavorTitle: {
+    color: POS_COLORS.ink,
+    fontFamily: FONT_BODY,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '800',
+  },
+  carouselFlavorTitleActive: {
+    color: POS_COLORS.primaryDark,
+    fontWeight: '900',
+  },
+  carouselFlavorPrice: {
+    color: POS_COLORS.muted,
+    fontFamily: FONT_BODY,
+    fontSize: 11,
+    fontWeight: '800',
+    marginTop: 3,
+  },
+  carouselFlavorPriceActive: {
+    color: POS_COLORS.primaryDark,
+  },
+  pizzaCrustRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  pizzaCrustRowMobile: {
+    flexDirection: 'column',
+  },
+  pizzaOptionCardHorizontal: {
+    flex: 1,
+  },
+  pizzaModalFooter: {
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: POS_COLORS.line,
+    backgroundColor: POS_COLORS.surfaceStrong,
+    gap: 10,
+  },
+  pizzaModalFooterWide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+  },
+  pizzaFooterSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  pizzaFooterSummaryRowWide: {
+    flex: 1,
+  },
+  pizzaFooterSummaryLabel: {
+    color: POS_COLORS.primary,
+    fontFamily: FONT_BODY,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  pizzaFooterSummaryName: {
+    color: POS_COLORS.ink,
+    fontFamily: FONT_BODY,
+    fontSize: 13,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  pizzaFooterTotalValue: {
+    color: POS_COLORS.primaryDark,
+    fontFamily: FONT_BODY,
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  pizzaConfirmButton: {
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: POS_COLORS.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  pizzaConfirmButtonWide: {
+    minWidth: 250,
+  },
+  pizzaConfirmButtonText: {
+    color: '#FFFFFF',
+    fontFamily: FONT_BODY,
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  cartBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 3,
+    marginBottom: 2,
   },
   pizzaOptionCard: {
     flexDirection: 'row',
@@ -2932,9 +3373,10 @@ const styles = StyleSheet.create({
   },
   modalTotalRow: {
     flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 2,
     marginBottom: 0,
   },
   modalTotalRowMobile: {
@@ -3463,6 +3905,7 @@ const styles = StyleSheet.create({
     width: 380,
     maxWidth: '92%',
     height: '100%',
+    flexShrink: 0,
     borderTopLeftRadius: 24,
     borderBottomLeftRadius: 24,
     borderTopRightRadius: 0,
@@ -3477,6 +3920,12 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 20,
   },
+  dualDrawerContainerMobile: {
+    width: '90%',
+    maxWidth: 340,
+    borderTopLeftRadius: 20,
+    borderBottomLeftRadius: 20,
+  },
   dualDrawerInner: {
     flex: 1,
     flexDirection: 'row',
@@ -3485,24 +3934,51 @@ const styles = StyleSheet.create({
   // Columna 1: Rail Izquierdo
   railColumn: {
     width: 96,
+    flexShrink: 0,
+    height: '100%',
     backgroundColor: POS_COLORS.canvas,
     borderRightWidth: 1,
     borderRightColor: POS_COLORS.line,
     paddingTop: Platform.OS === 'ios' ? 50 : 20,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
   },
+  railColumnMobile: {
+    width: 82,
+    paddingTop: Platform.OS === 'ios' ? 44 : 16,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+  },
+  railScroll: {
+    flex: 1,
+    width: '100%',
+  },
   railScrollContent: {
     alignItems: 'center',
+    paddingVertical: SPACING.sm,
+    gap: 10,
+  },
+  railScrollContentMobile: {
     paddingVertical: SPACING.xs,
+    gap: 8,
   },
   railTabItem: {
     width: 80,
+    minHeight: 68,
+    flexShrink: 0,
     paddingVertical: 12,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
-    marginVertical: 4,
+    marginVertical: 2,
+    gap: 6,
     backgroundColor: 'transparent',
+  },
+  railTabItemMobile: {
+    width: 70,
+    minHeight: 62,
+    paddingVertical: 10,
+    borderRadius: 12,
+    gap: 5,
   },
   railTabItemSelected: {
     backgroundColor: POS_COLORS.primarySoft,
@@ -3512,13 +3988,20 @@ const styles = StyleSheet.create({
   railTabIcon: {
     width: 24,
     height: 24,
-    marginBottom: 5,
+    flexShrink: 0,
+  },
+  railTabIconMobile: {
+    width: 22,
+    height: 22,
   },
   railTabLabel: {
     fontSize: 11,
     fontWeight: '600',
     color: POS_COLORS.muted,
     textAlign: 'center',
+  },
+  railTabLabelMobile: {
+    fontSize: 10.5,
   },
   railTabLabelSelected: {
     color: POS_COLORS.primaryDark,
@@ -3527,23 +4010,31 @@ const styles = StyleSheet.create({
   // Columna 2: Submenú Derecho
   submenuColumn: {
     flex: 1,
+    minWidth: 0,
+    height: '100%',
     backgroundColor: POS_COLORS.surfaceStrong,
     paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    paddingTop: Platform.OS === 'ios' ? 46 : 16,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    position: 'relative',
+  },
+  submenuColumnMobile: {
+    paddingHorizontal: 14,
+    paddingTop: Platform.OS === 'ios' ? 42 : 14,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+  },
+  submenuHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    marginBottom: 10,
   },
   submenuCloseBtn: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 44 : 16,
-    right: 14,
     width: 32,
     height: 32,
     borderRadius: 16,
     backgroundColor: POS_COLORS.canvas,
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 10,
     borderWidth: 1,
     borderColor: POS_COLORS.line,
   },
@@ -3552,8 +4043,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  submenuScroll: {
+    flex: 1,
+  },
   submenuScrollContent: {
-    paddingTop: 8,
+    paddingTop: 2,
     paddingBottom: 16,
   },
   submenuMainPill: {
@@ -3568,10 +4062,19 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
   },
+  submenuMainPillMobile: {
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    marginBottom: 12,
+    borderRadius: 12,
+  },
   submenuMainPillText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
+  },
+  submenuMainPillTextMobile: {
+    fontSize: 13.5,
   },
   submenuMainPillSub: {
     color: 'rgba(255, 255, 255, 0.88)',
@@ -3591,6 +4094,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: POS_COLORS.line,
   },
+  submenuLinkItemMobile: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
   submenuLinkItemDanger: {
     backgroundColor: 'rgba(239, 68, 68, 0.06)',
     borderColor: 'rgba(239, 68, 68, 0.25)',
@@ -3599,6 +4106,9 @@ const styles = StyleSheet.create({
     color: POS_COLORS.ink,
     fontSize: 13.5,
     fontWeight: '600',
+  },
+  submenuLinkTextMobile: {
+    fontSize: 12.5,
   },
   submenuLinkDanger: {
     color: COLORS.danger,

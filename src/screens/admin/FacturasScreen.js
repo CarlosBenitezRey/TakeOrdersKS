@@ -22,6 +22,7 @@ import {
   BORDER_RADIUS,
   TYPOGRAPHY,
 } from '../../theme/theme';
+import { PRODUCT_CONFIG } from '../../config/productConfig';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 
@@ -86,11 +87,14 @@ export default function FacturasScreen({ userProfile, onClose }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={POS_COLORS.canvas} />
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor={PRODUCT_CONFIG.branding.primaryDark}
+      />
 
       {/* ── HEADER ─────────────────────────────────────────────────────────── */}
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1, marginRight: SPACING.sm }}>
           <Text style={styles.headerTitle}>Facturas y Comprobantes</Text>
           <Text style={styles.headerSubtitle}>
             Historial de ventas y comprobantes fiscales
@@ -222,8 +226,10 @@ export default function FacturasScreen({ userProfile, onClose }) {
                     📅 {new Date(item.created_at).toLocaleString('es-PY')}
                   </Text>
                   <Text style={styles.metaText}>
-                    💳 {item.metodo_pago?.toUpperCase()} · {item.condicion_venta?.toUpperCase()}
-                    {item.sucursales?.nombre ? ` · 📍 ${item.sucursales.nombre}` : ''}
+                    {item.sucursales?.nombre ? `📍 ${item.sucursales.nombre}` : ''}
+                  </Text>
+                  <Text style={styles.metaText}>
+                    {item.metodo_pago?.toUpperCase()} · {item.condicion_venta?.toUpperCase()}
                   </Text>
                 </View>
 
@@ -264,36 +270,43 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-    backgroundColor: POS_COLORS.surfaceStrong,
+    paddingVertical: 12,
+    backgroundColor: PRODUCT_CONFIG.branding.primaryDark,
+    backgroundImage:
+      'linear-gradient(110deg, #07130D 0%, #183B2A 58%, #244B35 100%)',
     borderBottomWidth: 1,
-    borderBottomColor: POS_COLORS.line,
+    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
+    shadowColor: '#07130D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 7,
   },
   headerTitle: {
-    ...TYPOGRAPHY.h2,
-    fontSize: 18,
-    fontWeight: '900',
-    color: POS_COLORS.ink,
-    letterSpacing: -0.4,
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
   },
   headerSubtitle: {
-    ...TYPOGRAPHY.caption,
-    color: POS_COLORS.muted,
+    fontSize: 13,
     fontWeight: '600',
+    color: 'rgba(232, 242, 235, 0.75)',
+    marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: POS_COLORS.surface,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderWidth: 1,
-    borderColor: POS_COLORS.line,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   closeBtnText: {
-    color: POS_COLORS.muted,
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '700',
   },
   sucursalBar: {

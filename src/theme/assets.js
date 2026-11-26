@@ -5,16 +5,14 @@
  * Para URLs externas (Unsplash), se usan strings directamente en PRODUCT_IMAGES.
  */
 
-// --- Imágenes locales ---
-const LOCAL_IMAGES = {
+// --- Imágenes locales indexadas por `image_key` ---
+export const LOCAL_IMAGES = {
   pizza_muzzarella: require('./products/pizza_muzzarella.jpg'),
   pizza_napolitana: require('./products/pizza_napolitana.jpg'),
   pizza_pepperoni: require('./products/pizza_pepperoni.jpg'),
   pizza_choclo: require('./products/pizza_choclo.jpg'),
   pizza_katupiry: require('./products/pizza_katupiry.jpg'),
   pizza_jyq: require('./products/pizza_jyq.png'),
-  hamburguesa_doble: require('./products/hamburguesa-doble.webp'),
-  hamburguesa_sencilla: require('./products/hamburguesa-sencilla.jpg'),
 };
 
 export const APP_ICONS = {
@@ -31,6 +29,9 @@ export const APP_ICONS = {
   statistics: require('./Assets/statistics.png'),
   userDefault: require('./Assets/userDefault.png'),
   admin: require('./Assets/admin.png'),
+  delivery: require('./Assets/delivery.png'),
+  positiveIncoming: require('./Assets/positiveIncoming.png'),
+  close: require('./Assets/close.png'),
 };
 
 export const PRODUCT_IMAGES = {
@@ -74,38 +75,52 @@ export const PRODUCT_IMAGES = {
 };
 
 /**
- * Retorna la imagen que corresponde al nombre del producto o su URL personalizada.
- * Siempre retorna un valor válido para el prop `source` de <Image>:
- * - Si se provee una URL personalizada válida (imagen_url), se retorna { uri: customUrl }.
- * - Si coincide con imágenes locales (require), se retornan como número directamente.
- * - URLs remotas por defecto: se retornan como { uri: '...' }.
- * @param {string} name Nombre del producto.
- * @param {string|null} customUrl URL opcional personalizada cargada desde el CMS.
- * @returns {number|{uri: string}} Fuente de imagen válida para React Native.
+ * Retorna la imagen de un producto usando únicamente `image_key` e `image_url`
+ * de la tabla `productos` (sin adivinar por el nombre del plato).
+ *
+ * Acepta tanto el objeto `producto` completo (`getProductImage(item)`)
+ * como `(image_key, image_url)`.
+ *
+ * Orden de prioridad:
+ * 1. `image_key` en `LOCAL_IMAGES` (assets locales del proyecto) o `PRODUCT_IMAGES`.
+ * 2. `image_url` (URL remota configurada en la base de datos).
+ * 3. `PRODUCT_IMAGES.default`.
+ *
+ * @param {object|string|null} productOrKey Objeto producto ({ image_key, image_url }) o string `image_key`.
+ * @param {string|null} customUrl URL opcional `image_url` cuando el primer parámetro es `image_key`.
+ * @returns {number|{uri: string}} Fuente de imagen válida para `<Image source={...} />`.
  */
-export const getProductImage = (name, customUrl = null) => {
-  if (customUrl && typeof customUrl === 'string' && customUrl.trim().length > 0) {
-    return { uri: customUrl.trim() };
+export const getProductImage = (productOrKey, customUrl = null) => {
+  let imageKey = null;
+  let imageUrl = null;
+
+  if (productOrKey && typeof productOrKey === 'object') {
+    imageKey = productOrKey.image_key;
+    imageUrl = productOrKey.imagen_url || customUrl;
+  } else {
+    imageKey = productOrKey;
+    imageUrl = customUrl;
   }
 
-  if (!name) return { uri: PRODUCT_IMAGES.default };
-  const normalized = name.toLowerCase();
+  const cleanKey = typeof imageKey === 'string' ? imageKey.trim() : '';
+  const cleanUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
 
-  // 1. Coincidencias específicas con imágenes locales (más precisas, van primero)
-  if (normalized.includes('muzzarella') || normalized.includes('mozzarella')) return LOCAL_IMAGES.pizza_muzzarella;
-  if (normalized.includes('napolitana'))   return LOCAL_IMAGES.pizza_napolitana;
-  if (normalized.includes('pepperoni'))    return LOCAL_IMAGES.pizza_pepperoni;
-  if (normalized.includes('choclo'))       return LOCAL_IMAGES.pizza_choclo;
-  if (normalized.includes('katupiry'))     return LOCAL_IMAGES.pizza_katupiry;
-  if (normalized.includes('jyq') || normalized.includes('j&q') || normalized.includes('j y q')) return LOCAL_IMAGES.pizza_jyq;
-  if (normalized.includes('doble'))        return LOCAL_IMAGES.hamburguesa_doble;
-  if (normalized.includes('sencilla') || normalized.includes('simple')) return LOCAL_IMAGES.hamburguesa_sencilla;
+  // 1. Si el usuario cargó o pegó una imagen en `image_url`, tiene prioridad
+  if (cleanUrl) {
+    return { uri: cleanUrl };
+  }
 
-  // 2. Búsqueda genérica por palabra clave en PRODUCT_IMAGES (URLs remotas)
-  for (const key of Object.keys(PRODUCT_IMAGES)) {
-    if (key !== 'default' && normalized.includes(key)) {
-      return { uri: PRODUCT_IMAGES[key] };
-    }
+  // 2. Si tiene `image_key`, buscar en `LOCAL_IMAGES` o `PRODUCT_IMAGES`
+  if (cleanKey && LOCAL_IMAGES[cleanKey]) {
+    return LOCAL_IMAGES[cleanKey];
+  }
+
+  if (cleanKey && PRODUCT_IMAGES[cleanKey]) {
+    return { uri: PRODUCT_IMAGES[cleanKey] };
+  }
+
+  if (cleanKey && (/^https?:\/\//i.test(cleanKey) || /^data:image\//i.test(cleanKey))) {
+    return { uri: cleanKey };
   }
 
   return { uri: PRODUCT_IMAGES.default };
