@@ -83,11 +83,11 @@ export default function CajeroScreen({
   // Dimensiones proporcionales calculadas para cada tarjeta
   const cardGap = isMobile ? 10 : 14;
   const cardWidth = Math.floor((containerWidth - (numColumns - 1) * cardGap) / numColumns);
-  const cardHeight = isMobile ? 118 : isTablet ? 132 : 142;
-  const cardTitleSize = isMobile ? 15 : isTablet ? 16 : 17;
-  const cardTitleLineHeight = isMobile ? 19 : isTablet ? 20 : 22;
+  const cardHeight = isMobile ? 124 : isTablet ? 136 : 146;
+  const cardTitleSize = isMobile ? 13.5 : isTablet ? 14.5 : 15;
+  const cardTitleLineHeight = isMobile ? 17 : isTablet ? 18 : 19;
   const cardPriceSize = isMobile ? 13 : isTablet ? 14 : 15;
-  const cardImageSize = isMobile ? 80 : isTablet ? 94 : 104;
+  const cardImageSize = isMobile ? 76 : isTablet ? 90 : 100;
 
   // Estado del catálogo
   const [productos, setProductos] = useState([]);
@@ -1460,7 +1460,7 @@ export default function CajeroScreen({
                           lineHeight: cardTitleLineHeight,
                         },
                       ]}
-                      numberOfLines={2}
+                      numberOfLines={3}
                     >
                       {item.nombre}
                     </Text>
@@ -2671,7 +2671,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
     justifyContent: 'space-between',
-    maxWidth: '61%',
+    maxWidth: '66%',
     zIndex: 2,
   },
   productName: {

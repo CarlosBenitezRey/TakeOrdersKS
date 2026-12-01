@@ -378,14 +378,20 @@ export default function PagosScreen({
           <View style={styles.kpiRow}>
             <View style={[styles.kpiCard, { flex: 1, marginRight: 6 }]}>
               <Text style={styles.kpiLabel}>PROVEEDORES PAGADO</Text>
-              <Text style={[styles.kpiValue, { color: COLORS.success }]}>
+              <Text style={[styles.kpiValue, { color: POS_COLORS.primary }]}>
                 Gs. {formatPrice(resumen.totalProveedoresPagado)}
+              </Text>
+              <Text style={styles.kpiSub}>
+                Registros: {pagosProveedores.filter((p) => p.estado === 'pagado').length}
               </Text>
             </View>
             <View style={[styles.kpiCard, { flex: 1, marginLeft: 6 }]}>
               <Text style={styles.kpiLabel}>FACTURAS PENDIENTES</Text>
               <Text style={[styles.kpiValue, { color: COLORS.secondary }]}>
                 Gs. {formatPrice(resumen.totalProveedoresPendiente)}
+              </Text>
+              <Text style={styles.kpiSub}>
+                Registros: {pagosProveedores.filter((p) => p.estado === 'pendiente').length}
               </Text>
             </View>
           </View>
@@ -1248,6 +1254,8 @@ const styles = StyleSheet.create({
   kpiCard: {
     backgroundColor: POS_COLORS.surfaceStrong,
     padding: SPACING.md,
+    minHeight: 102,
+    justifyContent: 'center',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: POS_COLORS.line,
