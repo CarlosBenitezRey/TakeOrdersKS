@@ -920,39 +920,39 @@ export default function BalanceScreen({
 
               {/* Cobros Digitales / Bancarios */}
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>💳 Cobros Electrónicos / Bancos</Text>
+                <Text style={styles.cardTitle}>Cobros Electrónicos / Bancos</Text>
                 <Text style={styles.cajaSubtext}>
                   Ingresos directos a cuentas bancarias y terminales POS:
                 </Text>
 
                 <View style={styles.desgloseRow}>
                   <Text style={styles.desgloseLabel}>Terminales POS (Tarjeta)</Text>
-                  <Text style={[styles.desgloseMonto, { color: '#60A5FA' }]}>
+                  <Text style={[styles.desgloseMonto, { color: POS_COLORS.primary }]}>
                     Gs. {formatPrice(arqueo.ventasTarjeta)}
                   </Text>
                 </View>
 
                 <View style={styles.desgloseRow}>
                   <Text style={styles.desgloseLabel}>Transferencias Bancarias</Text>
-                  <Text style={[styles.desgloseMonto, { color: '#A78BFA' }]}>
+                  <Text style={[styles.desgloseMonto, { color: POS_COLORS.primary }]}>
                     Gs. {formatPrice(arqueo.ventasTransferencia)}
                   </Text>
                 </View>
 
                 <View style={styles.desgloseRow}>
                   <Text style={styles.desgloseLabel}>Pagos con QR</Text>
-                  <Text style={[styles.desgloseMonto, { color: '#34D399' }]}>
+                  <Text style={[styles.desgloseMonto, { color: POS_COLORS.primary }]}>
                     Gs. {formatPrice(arqueo.ventasQr || 0)}
                   </Text>
                 </View>
 
                 <View style={styles.divider} />
 
-                <View style={styles.desgloseRow}>
-                  <Text style={[styles.desgloseLabel, { fontWeight: '700' }]}>
+                <View style={[styles.desgloseRow, styles.desgloseRowDestacado]}>
+                  <Text style={[styles.desgloseLabel, { fontWeight: '800', color: POS_COLORS.primaryDark }]}>
                     Total en Bancos / Medios Digitales
                   </Text>
-                  <Text style={[styles.desgloseMonto, { color: '#38BDF8', fontWeight: '800' }]}>
+                  <Text style={[styles.desgloseMonto, { color: POS_COLORS.primaryDark, fontWeight: '900' }]}>
                     Gs. {formatPrice(arqueo.totalCobrosElectronicos)}
                   </Text>
                 </View>
