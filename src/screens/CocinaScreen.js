@@ -16,6 +16,7 @@ import authService from '../services/AuthService';
 import productService from '../services/ProductService';
 import PremiumLoader from '../components/PremiumLoader';
 import { COLORS, POS_COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../theme/theme';
+import { PRODUCT_CONFIG } from '../config/productConfig';
 
 export default function CocinaScreen({
   userProfile,
@@ -337,7 +338,10 @@ export default function CocinaScreen({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={POS_COLORS.canvas} />
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor={PRODUCT_CONFIG.branding.primaryDark}
+      />
 
       {/* HEADER */}
       <View style={styles.header}>
@@ -491,25 +495,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
+    paddingVertical: 12,
+    backgroundColor: PRODUCT_CONFIG.branding.primaryDark,
+    backgroundImage:
+      'linear-gradient(110deg, #07130D 0%, #183B2A 58%, #244B35 100%)',
     borderBottomWidth: 1,
-    borderBottomColor: POS_COLORS.line,
-    backgroundColor: POS_COLORS.surfaceStrong,
-    shadowColor: '#0A1910',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 3,
+    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
+    shadowColor: '#07130D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 7,
   },
   headerTitle: {
     ...TYPOGRAPHY.h1,
-    color: POS_COLORS.ink,
+    color: '#FFFFFF',
     fontSize: 22,
     fontWeight: '800',
+    letterSpacing: -0.5,
   },
   headerSubtitle: {
     ...TYPOGRAPHY.caption,
-    color: POS_COLORS.muted,
+    color: 'rgba(232, 242, 235, 0.75)',
+    fontWeight: '600',
+    marginTop: 2,
   },
   headerActions: {
     flexDirection: 'row',
@@ -518,15 +527,15 @@ const styles = StyleSheet.create({
   headerActionButton: {
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: POS_COLORS.surface,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderWidth: 1,
-    borderColor: POS_COLORS.line,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerActionText: {
-    color: POS_COLORS.ink,
+    color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -539,12 +548,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   logoutButton: {
-    borderColor: 'rgba(239, 68, 68, 0.25)',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+    borderColor: 'rgba(248, 113, 113, 0.45)',
+    backgroundColor: 'rgba(239, 68, 68, 0.18)',
   },
   logoutButtonText: {
-    color: COLORS.danger,
-    fontWeight: '700',
+    color: '#FECACA',
+    fontWeight: '800',
     fontSize: 13,
   },
   content: {

@@ -28,10 +28,13 @@ import {
 import { APP_ICONS } from '../../theme/assets';
 import { PRODUCT_CONFIG } from '../../config/productConfig';
 import { getRoleLabel } from '../../config/roles';
+import { hasPlanModule, resolvePlan } from '../../config/plans';
 import PersonalScreen from './PersonalScreen';
 import PagosScreen from './PagosScreen';
 import FacturasScreen from './FacturasScreen';
 import MenuCmsScreen from './MenuCmsScreen';
+import UsuariosScreen from './UsuariosScreen';
+import EmpresaConfigScreen from './EmpresaConfigScreen';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 
@@ -46,6 +49,7 @@ export default function BalanceScreen({
   userProfile,
   onClose,
   initialTab = 'estado_resultados',
+  onEmpresaUpdated,
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const isMobile = windowWidth < 600;
@@ -71,6 +75,8 @@ export default function BalanceScreen({
   const [isFacturasVisible, setIsFacturasVisible] = useState(false);
   const [isCmsVisible, setIsCmsVisible] = useState(false);
   const [cmsInitialTab, setCmsInitialTab] = useState('platos');
+  const [isUsuariosVisible, setIsUsuariosVisible] = useState(false);
+  const [isEmpresaConfigVisible, setIsEmpresaConfigVisible] = useState(false);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
@@ -178,8 +184,13 @@ export default function BalanceScreen({
   };
 
   const esGanancia = kpis.utilidadNeta >= 0;
+  const planActual = resolvePlan(userProfile);
+  const puedeVerPersonal = hasPlanModule(userProfile, 'personal');
+  const puedeVerPagos = hasPlanModule(userProfile, 'pagos');
+  const puedeVerFacturacion = hasPlanModule(userProfile, 'facturacion');
+  const puedeVerCms = hasPlanModule(userProfile, 'cms');
 
-  // Pestañas del Menú Lateral Dual para rol Admin (todas las opciones excepto Cocina y Cajero)
+  // Pestañas del Menú Lateral Dual para rol Admin (filtradas según Plan SaaS)
   const drawerTabs = [
     {
       id: 'finanzas',
@@ -216,156 +227,198 @@ export default function BalanceScreen({
         ],
       },
     },
-    {
-      id: 'personal',
-      label: 'Personal',
-      icon: APP_ICONS.userDefault,
-      submenu: {
-        mainTitle: 'Gestión de Personal',
-        mainAction: () => {
-          closeDrawer(() => {
-            setPersonalInitialOpenForm(false);
-            setIsPersonalVisible(true);
-          });
-        },
-        items: [
-          {
-            label: 'Plantel de Empleados',
-            action: () => {
+    ...(puedeVerPersonal
+      ? [
+        {
+          id: 'personal',
+          label: 'Personal',
+          icon: APP_ICONS.userDefault,
+          submenu: {
+            mainTitle: 'Gestión de Personal',
+            mainAction: () => {
               closeDrawer(() => {
                 setPersonalInitialOpenForm(false);
                 setIsPersonalVisible(true);
               });
             },
+            items: [
+              {
+                label: 'Plantel de Empleados',
+                action: () => {
+                  closeDrawer(() => {
+                    setPersonalInitialOpenForm(false);
+                    setIsPersonalVisible(true);
+                  });
+                },
+              },
+              {
+                label: 'Registrar Empleado',
+                action: () => {
+                  closeDrawer(() => {
+                    setPersonalInitialOpenForm(true);
+                    setIsPersonalVisible(true);
+                  });
+                },
+              },
+              ...(puedeVerPagos
+                ? [
+                  {
+                    label: 'Control de Salarios',
+                    action: () => {
+                      closeDrawer(() => {
+                        setPagosInitialTab('salarios');
+                        setPagosInitialModal(null);
+                        setIsPagosVisible(true);
+                      });
+                    },
+                  },
+                ]
+                : []),
+            ],
           },
-          {
-            label: 'Registrar Empleado',
-            action: () => {
-              closeDrawer(() => {
-                setPersonalInitialOpenForm(true);
-                setIsPersonalVisible(true);
-              });
-            },
-          },
-          {
-            label: 'Control de Salarios',
-            action: () => {
-              closeDrawer(() => {
-                setPagosInitialTab('salarios');
-                setPagosInitialModal(null);
-                setIsPagosVisible(true);
-              });
-            },
-          },
-        ],
-      },
-    },
-    {
-      id: 'compras',
-      label: 'Compras',
-      icon: APP_ICONS.statistics,
-      submenu: {
-        mainTitle: 'Pagos y Proveedores',
-        mainAction: () => {
-          closeDrawer(() => {
-            setPagosInitialTab('proveedores');
-            setPagosInitialModal(null);
-            setIsPagosVisible(true);
-          });
         },
-        items: [
-          {
-            label: 'Facturas y Comprobantes',
-            action: () => {
-              closeDrawer(() => setIsFacturasVisible(true));
-            },
-          },
-          {
-            label: 'Directorio de Proveedores',
-            action: () => {
+      ]
+      : []),
+    ...(puedeVerFacturacion || puedeVerPagos
+      ? [
+        {
+          id: 'compras',
+          label: puedeVerPagos ? 'Compras' : 'Facturas',
+          icon: APP_ICONS.statistics,
+          submenu: {
+            mainTitle: puedeVerPagos ? 'Pagos y Proveedores' : 'Facturas y Comprobantes',
+            mainAction: () => {
               closeDrawer(() => {
-                setPagosInitialTab('proveedores');
-                setPagosInitialModal(null);
-                setIsPagosVisible(true);
+                if (puedeVerPagos) {
+                  setPagosInitialTab('proveedores');
+                  setPagosInitialModal(null);
+                  setIsPagosVisible(true);
+                } else {
+                  setIsFacturasVisible(true);
+                }
               });
             },
+            items: [
+              ...(puedeVerFacturacion
+                ? [
+                  {
+                    label: 'Facturas y Comprobantes',
+                    action: () => {
+                      closeDrawer(() => setIsFacturasVisible(true));
+                    },
+                  },
+                ]
+                : []),
+              ...(puedeVerPagos
+                ? [
+                  {
+                    label: 'Directorio de Proveedores',
+                    action: () => {
+                      closeDrawer(() => {
+                        setPagosInitialTab('proveedores');
+                        setPagosInitialModal(null);
+                        setIsPagosVisible(true);
+                      });
+                    },
+                  },
+                  {
+                    label: 'Registro de Gastos',
+                    action: () => {
+                      closeDrawer(() => {
+                        setPagosInitialTab('proveedores');
+                        setPagosInitialModal('gasto');
+                        setIsPagosVisible(true);
+                      });
+                    },
+                  },
+                ]
+                : []),
+            ],
           },
-          {
-            label: 'Registro de Gastos',
-            action: () => {
-              closeDrawer(() => {
-                setPagosInitialTab('proveedores');
-                setPagosInitialModal('gasto');
-                setIsPagosVisible(true);
-              });
-            },
-          },
-        ],
-      },
-    },
-    {
-      id: 'catalogo',
-      label: 'Catálogo',
-      icon: APP_ICONS.hamburguesa || APP_ICONS.todos,
-      submenu: {
-        mainTitle: 'CMS Menú y Precios',
-        mainAction: () => {
-          closeDrawer(() => {
-            setCmsInitialTab('platos');
-            setIsCmsVisible(true);
-          });
         },
-        items: [
-          {
-            label: 'Modificar Productos y Precios',
-            action: () => {
+      ]
+      : []),
+    ...(puedeVerCms
+      ? [
+        {
+          id: 'catalogo',
+          label: 'Catálogo',
+          icon: APP_ICONS.hamburguesa || APP_ICONS.todos,
+          submenu: {
+            mainTitle: 'CMS Menú y Precios',
+            mainAction: () => {
               closeDrawer(() => {
                 setCmsInitialTab('platos');
                 setIsCmsVisible(true);
               });
             },
+            items: [
+              {
+                label: 'Modificar Productos y Precios',
+                action: () => {
+                  closeDrawer(() => {
+                    setCmsInitialTab('platos');
+                    setIsCmsVisible(true);
+                  });
+                },
+              },
+              {
+                label: 'Administrar Categorías',
+                action: () => {
+                  closeDrawer(() => {
+                    setCmsInitialTab('categorias');
+                    setIsCmsVisible(true);
+                  });
+                },
+              },
+            ],
           },
-          {
-            label: 'Administrar Categorías',
-            action: () => {
-              closeDrawer(() => {
-                setCmsInitialTab('categorias');
-                setIsCmsVisible(true);
-              });
-            },
-          },
-        ],
-      },
-    },
+        },
+      ]
+      : []),
     {
       id: 'cuenta',
       label: 'Cuenta',
       icon: APP_ICONS.admin,
       submenu: {
-        mainTitle: userProfile?.nombre || 'Mi Perfil',
-        mainSubtitle: getRoleLabel(userProfile).toUpperCase(),
-        mainAction: null,
-        items: [
-          {
-            label: `Sucursal: ${userProfile?.sucursales?.nombre || 'Global / Central'}`,
-            action: null,
-          },
-          ...(userProfile?.email
-            ? [
-              {
-                label: userProfile.email,
-                action: null,
-              },
-            ]
+        mainTitle: 'Usuarios y Accesos',
+        mainAction: () => {
+          closeDrawer(() => setIsUsuariosVisible(true));
+        },
+        infoRows: [
+          ...(userProfile?.empresa?.nombre_fantasia
+            ? [{ label: 'Local', value: userProfile.empresa.nombre_fantasia }]
             : []),
           {
-            label: 'Cerrar Sesión',
-            danger: true,
+            label: 'Sucursal',
+            value: userProfile?.sucursales?.nombre || 'Global / Central',
+          },
+          ...(userProfile?.email
+            ? [{ label: 'Correo', value: userProfile.email }]
+            : []),
+          { label: 'Plan', value: planActual.nombre },
+        ],
+        items: [
+          {
+            label: 'Gestión de usuarios',
             action: () => {
-              closeDrawer(() => authService.logout());
+              closeDrawer(() => setIsUsuariosVisible(true));
+            },
+          },
+          {
+            label: 'Datos Fiscales y SIFEN',
+            action: () => {
+              closeDrawer(() => setIsEmpresaConfigVisible(true));
             },
           },
         ],
+        footerAction: {
+          label: 'Cerrar Sesión',
+          danger: true,
+          action: () => {
+            closeDrawer(() => authService.logout());
+          },
+        },
       },
     },
   ];
@@ -1119,37 +1172,119 @@ export default function BalanceScreen({
                   </TouchableOpacity>
 
                   {/* Lista de Sub-ítems */}
-                  <View style={styles.submenuLinksList}>
-                    {currentSubmenu.items.map((item, idx) => (
+                  {currentSubmenu.items && currentSubmenu.items.length > 0 ? (
+                    <View style={styles.submenuLinksList}>
+                      {currentSubmenu.items.map((item, idx) => (
+                        <TouchableOpacity
+                          key={idx}
+                          style={[
+                            styles.submenuLinkItem,
+                            isMobile && styles.submenuLinkItemMobile,
+                            item.danger && styles.submenuLinkItemDanger,
+                          ]}
+                          activeOpacity={item.action ? 0.65 : 1}
+                          onPress={() => {
+                            if (item.action) item.action();
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.submenuLinkText,
+                              isMobile && styles.submenuLinkTextMobile,
+                              item.danger && styles.submenuLinkDanger,
+                            ]}
+                          >
+                            {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ) : null}
+                </ScrollView>
+
+                {/* Bloque inferior: información de cuenta + acción fija (Cerrar Sesión) */}
+                {(currentSubmenu.infoRows && currentSubmenu.infoRows.length > 0) ||
+                  currentSubmenu.footerAction ? (
+                  <View style={styles.submenuFooter}>
+                    {currentSubmenu.infoRows && currentSubmenu.infoRows.length > 0 ? (
+                      <View style={styles.submenuInfoCard}>
+                        {currentSubmenu.infoRows.map((info, idx) => (
+                          <View
+                            key={idx}
+                            style={[
+                              styles.submenuInfoRow,
+                              idx < currentSubmenu.infoRows.length - 1 &&
+                              styles.submenuInfoRowBorder,
+                            ]}
+                          >
+                            <Text style={styles.submenuInfoLabel}>{info.label}</Text>
+                            <Text style={styles.submenuInfoValue} numberOfLines={1}>
+                              {info.value}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+
+                    {currentSubmenu.footerAction ? (
                       <TouchableOpacity
-                        key={idx}
                         style={[
                           styles.submenuLinkItem,
                           isMobile && styles.submenuLinkItemMobile,
-                          item.danger && styles.submenuLinkItemDanger,
+                          currentSubmenu.footerAction.danger &&
+                          styles.submenuLinkItemDanger,
+                          styles.submenuFooterBtn,
                         ]}
-                        activeOpacity={item.action ? 0.65 : 1}
+                        activeOpacity={0.7}
                         onPress={() => {
-                          if (item.action) item.action();
+                          if (currentSubmenu.footerAction.action) {
+                            currentSubmenu.footerAction.action();
+                          }
                         }}
                       >
                         <Text
                           style={[
                             styles.submenuLinkText,
                             isMobile && styles.submenuLinkTextMobile,
-                            item.danger && styles.submenuLinkDanger,
+                            currentSubmenu.footerAction.danger &&
+                            styles.submenuLinkDanger,
                           ]}
                         >
-                          {item.label}
+                          {currentSubmenu.footerAction.label}
                         </Text>
                       </TouchableOpacity>
-                    ))}
+                    ) : null}
                   </View>
-                </ScrollView>
+                ) : null}
               </View>
             </View>
           </Animated.View>
         </View>
+      </Modal>
+
+      {/* Modal de Usuarios y Accesos */}
+      <Modal
+        visible={isUsuariosVisible}
+        animationType="slide"
+        onRequestClose={() => setIsUsuariosVisible(false)}
+      >
+        <UsuariosScreen
+          userProfile={userProfile}
+          onClose={() => setIsUsuariosVisible(false)}
+        />
+      </Modal>
+
+      {/* Modal de Datos Fiscales y SIFEN */}
+      <Modal
+        visible={isEmpresaConfigVisible}
+        animationType="slide"
+        onRequestClose={() => setIsEmpresaConfigVisible(false)}
+      >
+        <EmpresaConfigScreen
+          userProfile={userProfile}
+          onClose={() => setIsEmpresaConfigVisible(false)}
+          onEmpresaUpdated={onEmpresaUpdated}
+        />
       </Modal>
 
       {/* Modal de Gestión de Personal y Salarios */}
@@ -2053,6 +2188,40 @@ const styles = StyleSheet.create({
   },
   submenuLinksList: {
     gap: 8,
+  },
+  submenuInfoCard: {
+    backgroundColor: 'transparent',
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    marginBottom: 14,
+  },
+  submenuInfoRow: {
+    paddingVertical: 8,
+  },
+  submenuInfoRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: POS_COLORS.line,
+  },
+  submenuInfoLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: POS_COLORS.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 2,
+  },
+  submenuInfoValue: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: POS_COLORS.ink,
+  },
+  submenuFooter: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: POS_COLORS.line,
+  },
+  submenuFooterBtn: {
+    alignItems: 'center',
   },
   submenuLinkItem: {
     paddingVertical: 12,

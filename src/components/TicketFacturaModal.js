@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,12 +7,48 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
+  ActivityIndicator,
+  Linking,
 } from 'react-native';
 import facturaService, { DATOS_EMPRESA } from '../services/FacturaService';
+import { getEmpresaFiscalData } from '../config/plans';
 import { COLORS, POS_COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../theme/theme';
 import { PRODUCT_CONFIG } from '../config/productConfig';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
+
+const SIFEN_ESTADOS_UI = {
+  aprobado: {
+    label: 'APROBADO SIFEN',
+    bg: '#ECFDF5',
+    text: '#047857',
+    border: '#A7F3D0',
+  },
+  pendiente: {
+    label: 'PENDIENTE SIFEN',
+    bg: '#FFF8E8',
+    text: '#A66A16',
+    border: '#FDE68A',
+  },
+  rechazado: {
+    label: 'RECHAZADO SIFEN',
+    bg: '#FFF1F2',
+    text: '#BE123C',
+    border: '#FECDD3',
+  },
+  error: {
+    label: 'ERROR ENVÍO SIFEN',
+    bg: '#FFF1F2',
+    text: '#BE123C',
+    border: '#FECDD3',
+  },
+  local: {
+    label: 'COMPROBANTE INTERNO',
+    bg: POS_COLORS.surface,
+    text: POS_COLORS.muted,
+    border: POS_COLORS.line,
+  },
+};
 
 export default function TicketFacturaModal({
   visible,
@@ -20,16 +56,154 @@ export default function TicketFacturaModal({
   factura,
   items = [],
   sucursalNombre = 'Sucursal Principal',
+  empresaData = null,
+  onFacturaUpdated = null,
 }) {
   const [modo, setModo] = useState('ticket'); // 'ticket' | 'legal'
+  const [facturaLocal, setFacturaLocal] = useState(factura);
+  const [syncingSifen, setSyncingSifen] = useState(false);
+  const [sifenFeedback, setSifenFeedback] = useState('');
 
-  if (!factura) return null;
+  useEffect(() => {
+    setFacturaLocal(factura);
+    setSifenFeedback('');
+  }, [factura]);
 
-  const calculo = facturaService.calcularIVA(factura.total);
-  const fechaStr = new Date(factura.created_at || Date.now()).toLocaleString('es-PY');
+  const doc = facturaLocal || factura;
+  if (!doc) return null;
+
+  const empresa = getEmpresaFiscalData(empresaData, DATOS_EMPRESA);
+  const calculo = facturaService.calcularIVA(doc.total);
+  const fechaStr = new Date(doc.created_at || Date.now()).toLocaleString('es-PY');
+  const estadoKey = (doc.estado_sifen || 'local').toLowerCase();
+  const sifenBadge = SIFEN_ESTADOS_UI[estadoKey] || SIFEN_ESTADOS_UI.local;
 
   const handleImprimir = () => {
-    facturaService.imprimirTicket(factura, items, sucursalNombre);
+    facturaService.imprimirTicket(doc, items, sucursalNombre, empresaData);
+  };
+
+  const handleEmitirSifen = async () => {
+    try {
+      setSyncingSifen(true);
+      setSifenFeedback('');
+      const actualizada = await facturaService.emitirFacturaSifen(doc.id);
+      if (actualizada) {
+        setFacturaLocal((prev) => ({ ...prev, ...actualizada }));
+        if (typeof onFacturaUpdated === 'function') {
+          onFacturaUpdated(actualizada);
+        }
+      }
+    } catch (error) {
+      setSifenFeedback(error.message || 'No se pudo emitir en Sifende');
+    } finally {
+      setSyncingSifen(false);
+    }
+  };
+
+  const handleConsultarEstadoSifen = async () => {
+    try {
+      setSyncingSifen(true);
+      setSifenFeedback('');
+      const actualizada = await facturaService.consultarEstadoSifen(doc.id);
+      if (actualizada) {
+        setFacturaLocal((prev) => ({ ...prev, ...actualizada }));
+        if (typeof onFacturaUpdated === 'function') {
+          onFacturaUpdated(actualizada);
+        }
+      }
+    } catch (error) {
+      setSifenFeedback(error.message || 'No se pudo consultar el estado en Sifende');
+    } finally {
+      setSyncingSifen(false);
+    }
+  };
+
+  const renderBloqueSifen = () => {
+    const mostrarBloque =
+      Boolean(doc.cdc) ||
+      estadoKey !== 'local' ||
+      Boolean(empresaData?.sifen_habilitado);
+
+    if (!mostrarBloque) return null;
+
+    return (
+      <View style={styles.sifenBox}>
+        <View style={styles.sifenTopRow}>
+          <Text style={styles.sifenBoxTitle}>SIFEN / Sifende</Text>
+          <View
+            style={[
+              styles.sifenPill,
+              {
+                backgroundColor: sifenBadge.bg,
+                borderColor: sifenBadge.border,
+              },
+            ]}
+          >
+            <Text style={[styles.sifenPillText, { color: sifenBadge.text }]}>
+              {sifenBadge.label}
+              {doc.sifen_ambiente === 'sandbox' ? ' · SANDBOX' : ''}
+            </Text>
+          </View>
+        </View>
+
+        {doc.cdc ? (
+          <Text style={styles.sifenCdc} selectable>
+            CDC: {doc.cdc}
+          </Text>
+        ) : null}
+
+        {doc.sifen_mensaje ? (
+          <Text style={styles.sifenMsg}>{doc.sifen_mensaje}</Text>
+        ) : null}
+
+        {sifenFeedback ? (
+          <Text style={styles.sifenErrorMsg}>{sifenFeedback}</Text>
+        ) : null}
+
+        <View style={styles.sifenActionsRow}>
+          {(!doc.cdc || estadoKey === 'error' || estadoKey === 'rechazado') && (
+            <TouchableOpacity
+              style={styles.sifenActionBtn}
+              onPress={handleEmitirSifen}
+              disabled={syncingSifen}
+            >
+              {syncingSifen ? (
+                <ActivityIndicator size="small" color={POS_COLORS.primaryDark} />
+              ) : (
+                <Text style={styles.sifenActionBtnText}>
+                  {doc.cdc ? 'Reenviar a SIFEN' : 'Emitir en SIFEN'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {doc.cdc && estadoKey === 'pendiente' && (
+            <TouchableOpacity
+              style={styles.sifenActionBtn}
+              onPress={handleConsultarEstadoSifen}
+              disabled={syncingSifen}
+            >
+              {syncingSifen ? (
+                <ActivityIndicator size="small" color={POS_COLORS.primaryDark} />
+              ) : (
+                <Text style={styles.sifenActionBtnText}>Consultar Estado</Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {(doc.sifen_qr_url || doc.sifen_kude_url) && (
+            <TouchableOpacity
+              style={styles.sifenActionBtn}
+              onPress={() =>
+                Linking.openURL(doc.sifen_qr_url || doc.sifen_kude_url).catch(() => {})
+              }
+            >
+              <Text style={styles.sifenActionBtnText}>Ver KuDE / QR</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    );
   };
 
   return (
@@ -94,19 +268,19 @@ export default function TicketFacturaModal({
               // ─── TICKET TÉRMICO (ESTILO COMANDA) ─────────────────────────
               <View style={styles.thermalTicket}>
                 <View style={styles.thermalHeader}>
-                  <Text style={styles.thermalBrand}>{DATOS_EMPRESA.nombreFantasia}</Text>
-                  <Text style={styles.thermalCompany}>{DATOS_EMPRESA.razonSocial}</Text>
-                  <Text style={styles.thermalInfo}>RUC: {DATOS_EMPRESA.ruc}</Text>
-                  <Text style={styles.thermalInfo}>Timbrado N°: {DATOS_EMPRESA.timbrado}</Text>
-                  <Text style={styles.thermalInfo}>{DATOS_EMPRESA.vigencia}</Text>
-                  <Text style={styles.thermalInfo}>📍 {sucursalNombre}</Text>
+                  <Text style={styles.thermalBrand}>{empresa.nombreFantasia}</Text>
+                  <Text style={styles.thermalCompany}>{empresa.razonSocial}</Text>
+                  <Text style={styles.thermalInfo}>RUC: {empresa.ruc}</Text>
+                  <Text style={styles.thermalInfo}>Timbrado N°: {empresa.timbrado}</Text>
+                  <Text style={styles.thermalInfo}>{empresa.vigencia}</Text>
+                  <Text style={styles.thermalInfo}>{sucursalNombre}</Text>
                 </View>
 
                 <View style={styles.dashedLine} />
 
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>FACTURA:</Text>
-                  <Text style={styles.receiptValueBold}>{factura.numero_factura}</Text>
+                  <Text style={styles.receiptValueBold}>{doc.numero_factura}</Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>FECHA:</Text>
@@ -114,28 +288,28 @@ export default function TicketFacturaModal({
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>CLIENTE:</Text>
-                  <Text style={styles.receiptValueBold}>{factura.cliente_nombre}</Text>
+                  <Text style={styles.receiptValueBold}>{doc.cliente_nombre}</Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>RUC / CI:</Text>
-                  <Text style={styles.receiptValue}>{factura.cliente_ruc}</Text>
+                  <Text style={styles.receiptValue}>{doc.cliente_ruc}</Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>CONDICIÓN:</Text>
                   <Text style={styles.receiptValue}>
-                    {factura.condicion_venta?.toUpperCase()}
+                    {doc.condicion_venta?.toUpperCase()}
                   </Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>PAGO:</Text>
                   <Text style={styles.receiptValue}>
-                    {factura.metodo_pago?.toUpperCase()}
+                    {doc.metodo_pago?.toUpperCase()}
                   </Text>
                 </View>
-                {factura.pedido?.mesa && (
+                {doc.pedido?.mesa && (
                   <View style={styles.receiptRow}>
                     <Text style={styles.receiptLabel}>MESA:</Text>
-                    <Text style={styles.receiptValue}>{factura.pedido.mesa}</Text>
+                    <Text style={styles.receiptValue}>{doc.pedido.mesa}</Text>
                   </View>
                 )}
 
@@ -166,7 +340,7 @@ export default function TicketFacturaModal({
                 {/* Total */}
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>TOTAL A PAGAR:</Text>
-                  <Text style={styles.totalValue}>Gs. {formatPrice(factura.total)}</Text>
+                  <Text style={styles.totalValue}>Gs. {formatPrice(doc.total)}</Text>
                 </View>
 
                 <View style={styles.dashedLine} />
@@ -197,24 +371,26 @@ export default function TicketFacturaModal({
                   </Text>
                   <Text style={styles.barcodeSim}>||| || ||||| |||| ||| |||| || |||</Text>
                 </View>
+
+                {renderBloqueSifen()}
               </View>
             ) : (
               // ─── FACTURA LEGAL FORMATO A4 ─────────────────────────────────
               <View style={styles.legalInvoice}>
                 <View style={styles.legalTop}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.legalBrand}>{DATOS_EMPRESA.nombreFantasia}</Text>
-                    <Text style={styles.legalText}>{DATOS_EMPRESA.razonSocial}</Text>
-                    <Text style={styles.legalText}>{DATOS_EMPRESA.actividad}</Text>
-                    <Text style={styles.legalText}>{DATOS_EMPRESA.direccion}</Text>
-                    <Text style={styles.legalText}>Tel: {DATOS_EMPRESA.telefono}</Text>
+                    <Text style={styles.legalBrand}>{empresa.nombreFantasia}</Text>
+                    <Text style={styles.legalText}>{empresa.razonSocial}</Text>
+                    <Text style={styles.legalText}>{empresa.actividad}</Text>
+                    <Text style={styles.legalText}>{empresa.direccion}</Text>
+                    <Text style={styles.legalText}>Tel: {empresa.telefono}</Text>
                   </View>
                   <View style={styles.legalTimbradoBox}>
                     <Text style={styles.legalTimbradoTitle}>TIMBRADO N°</Text>
-                    <Text style={styles.legalTimbradoVal}>{DATOS_EMPRESA.timbrado}</Text>
-                    <Text style={styles.legalTimbradoDate}>{DATOS_EMPRESA.vigencia}</Text>
-                    <Text style={styles.legalRucBox}>RUC: {DATOS_EMPRESA.ruc}</Text>
-                    <Text style={styles.legalFacturaNum}>N° {factura.numero_factura}</Text>
+                    <Text style={styles.legalTimbradoVal}>{empresa.timbrado}</Text>
+                    <Text style={styles.legalTimbradoDate}>{empresa.vigencia}</Text>
+                    <Text style={styles.legalRucBox}>RUC: {empresa.ruc}</Text>
+                    <Text style={styles.legalFacturaNum}>N° {doc.numero_factura}</Text>
                   </View>
                 </View>
 
@@ -225,13 +401,13 @@ export default function TicketFacturaModal({
                   </View>
                   <View style={styles.legalRow}>
                     <Text style={styles.legalLabel}>Nombre o Razón Social: </Text>
-                    <Text style={styles.legalVal}>{factura.cliente_nombre}</Text>
+                    <Text style={styles.legalVal}>{doc.cliente_nombre}</Text>
                   </View>
                   <View style={styles.legalRow}>
                     <Text style={styles.legalLabel}>RUC / C.I.: </Text>
-                    <Text style={styles.legalVal}>{factura.cliente_ruc}</Text>
+                    <Text style={styles.legalVal}>{doc.cliente_ruc}</Text>
                     <Text style={[styles.legalLabel, { marginLeft: 16 }]}>Condición: </Text>
-                    <Text style={styles.legalVal}>{factura.condicion_venta?.toUpperCase()}</Text>
+                    <Text style={styles.legalVal}>{doc.condicion_venta?.toUpperCase()}</Text>
                   </View>
                 </View>
 
@@ -261,12 +437,12 @@ export default function TicketFacturaModal({
                 {/* Subtotales y Total */}
                 <View style={styles.legalTotalBox}>
                   <Text style={styles.legalTotalLabel}>SUBTOTAL:</Text>
-                  <Text style={styles.legalTotalVal}>Gs. {formatPrice(factura.total)}</Text>
+                  <Text style={styles.legalTotalVal}>Gs. {formatPrice(doc.total)}</Text>
                 </View>
                 <View style={styles.legalTotalBoxFinal}>
                   <Text style={styles.legalTotalLabelFinal}>TOTAL A PAGAR:</Text>
                   <Text style={styles.legalTotalValFinal}>
-                    Gs. {formatPrice(factura.total)}
+                    Gs. {formatPrice(doc.total)}
                   </Text>
                 </View>
 
@@ -275,6 +451,8 @@ export default function TicketFacturaModal({
                     Liquidación IVA: (5%): 0 · (10%): Gs. {formatPrice(calculo.iva10)} · TOTAL IVA: Gs. {formatPrice(calculo.totalIva)}
                   </Text>
                 </View>
+
+                {renderBloqueSifen()}
               </View>
             )}
           </ScrollView>
@@ -705,5 +883,70 @@ const styles = StyleSheet.create({
     color: POS_COLORS.ink,
     fontWeight: '700',
     fontSize: 13,
+  },
+  sifenBox: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: POS_COLORS.surface,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
+  },
+  sifenTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sifenBoxTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: POS_COLORS.ink,
+  },
+  sifenPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+  },
+  sifenPillText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  sifenCdc: {
+    marginTop: 6,
+    fontSize: 10,
+    color: POS_COLORS.ink,
+    fontWeight: '700',
+  },
+  sifenMsg: {
+    marginTop: 3,
+    fontSize: 10,
+    color: POS_COLORS.muted,
+  },
+  sifenErrorMsg: {
+    marginTop: 4,
+    fontSize: 10.5,
+    color: '#BE123C',
+    fontWeight: '700',
+  },
+  sifenActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  sifenActionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 7,
+    backgroundColor: POS_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#C7DDCE',
+  },
+  sifenActionBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: POS_COLORS.primaryDark,
   },
 });

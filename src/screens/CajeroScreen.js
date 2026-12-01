@@ -32,6 +32,8 @@ import TicketFacturaModal from '../components/TicketFacturaModal';
 import ProductGridSkeleton from '../components/ProductGridSkeleton';
 import BalanceScreen from './admin/BalanceScreen';
 import MenuCmsScreen from './admin/MenuCmsScreen';
+import UsuariosScreen from './admin/UsuariosScreen';
+import EmpresaConfigScreen from './admin/EmpresaConfigScreen';
 import {
   COLORS,
   POS_COLORS,
@@ -42,6 +44,7 @@ import {
 import { getProductImage, APP_ICONS, getCategoryIcon } from '../theme/assets';
 import { PRODUCT_CONFIG } from '../config/productConfig';
 import { hasAdminAccess, getRoleLabel } from '../config/roles';
+import { hasPlanModule, resolvePlan } from '../config/plans';
 
 // ─── Utilidades de formato y estética estilo Spotify ──────────────────────────
 
@@ -59,6 +62,7 @@ export default function CajeroScreen({
   userProfile,
   onSwitchView,
   onNavigateDelivery,
+  onEmpresaUpdated,
 }) {
   // ─── Lógica Responsive (Móvil, Tablet, Desktop) ──────────────────────────────
   const { width: windowWidth } = useWindowDimensions();
@@ -183,6 +187,8 @@ export default function CajeroScreen({
   const [isFacturasVisible, setIsFacturasVisible] = useState(false);
   const [isCmsVisible, setIsCmsVisible] = useState(false);
   const [cmsInitialTab, setCmsInitialTab] = useState('platos');
+  const [isUsuariosVisible, setIsUsuariosVisible] = useState(false);
+  const [isEmpresaConfigVisible, setIsEmpresaConfigVisible] = useState(false);
   const [ultimoComprobante, setUltimoComprobante] = useState(null);
   const [pizzaModalProducto, setPizzaModalProducto] = useState(null);
   const [pizzaSegundaMitad, setPizzaSegundaMitad] = useState(null);
@@ -198,6 +204,12 @@ export default function CajeroScreen({
   const rucAbortController = useRef(null);
 
   const esAdmin = hasAdminAccess(userProfile);
+  const planActual = resolvePlan(userProfile);
+  const puedeVerBalance = hasPlanModule(userProfile, 'balance_avanzado');
+  const puedeVerPersonal = hasPlanModule(userProfile, 'personal');
+  const puedeVerPagos = hasPlanModule(userProfile, 'pagos');
+  const puedeVerCms = hasPlanModule(userProfile, 'cms');
+  const puedeVerFacturacion = hasPlanModule(userProfile, 'facturacion');
 
   // ─── Carga inicial ────────────────────────────────────────────────────────────
 
@@ -454,7 +466,8 @@ export default function CajeroScreen({
               condicionVenta: condEmitida,
               metodoPago: pagoEmitido,
             },
-            userProfile?.id
+            userProfile?.id,
+            userProfile?.empresa
           );
           setUltimoComprobante({
             factura: facturaGenerada,
@@ -848,31 +861,6 @@ export default function CajeroScreen({
         ) : null}
       </View>
 
-      <View style={styles.conditionSection}>
-        <Text style={styles.formInputLabel}>Condición de venta</Text>
-        <View style={styles.segmentedControl}>
-          {['contado', 'credito'].map((cond) => (
-            <TouchableOpacity
-              key={cond}
-              style={[
-                styles.condicionBadge,
-                condicionVenta === cond && styles.condicionBadgeActive,
-              ]}
-              onPress={() => setCondicionVenta(cond)}
-            >
-              <Text
-                style={[
-                  styles.condicionBadgeText,
-                  condicionVenta === cond && styles.condicionBadgeTextActive,
-                ]}
-              >
-                {cond === 'contado' ? 'Contado' : 'Crédito'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
       <Text style={styles.formInputLabel}>Método de pago</Text>
       <View style={styles.paymentSelector}>
         {[
@@ -995,188 +983,239 @@ export default function CajeroScreen({
       : []),
     ...(esAdmin
       ? [
-        {
-          id: 'finanzas',
-          label: 'Finanzas',
-          icon: APP_ICONS.statistics,
-          pill: 'Balance y Finanzas',
-          onPillPress: () => {
-            closeDrawer(() => {
-              setStatsInitialTab('estado_resultados');
-              setIsStatsVisible(true);
-            });
-          },
-          items: [
+        ...(puedeVerBalance
+          ? [
             {
-              label: 'Métricas de Ventas',
-              onPress: () => {
+              id: 'finanzas',
+              label: 'Finanzas',
+              icon: APP_ICONS.statistics,
+              pill: 'Balance y Finanzas',
+              onPillPress: () => {
                 closeDrawer(() => {
                   setStatsInitialTab('estado_resultados');
                   setIsStatsVisible(true);
                 });
               },
+              items: [
+                {
+                  label: 'Métricas de Ventas',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setStatsInitialTab('estado_resultados');
+                      setIsStatsVisible(true);
+                    });
+                  },
+                },
+                {
+                  label: 'Arqueo de Caja',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setStatsInitialTab('arqueo_caja');
+                      setIsStatsVisible(true);
+                    });
+                  },
+                },
+                {
+                  label: 'Desglose de Cobros',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setStatsInitialTab('ventas_productos');
+                      setIsStatsVisible(true);
+                    });
+                  },
+                },
+              ],
             },
+          ]
+          : []),
+        ...(puedeVerPersonal
+          ? [
             {
-              label: 'Arqueo de Caja',
-              onPress: () => {
-                closeDrawer(() => {
-                  setStatsInitialTab('arqueo_caja');
-                  setIsStatsVisible(true);
-                });
-              },
-            },
-            {
-              label: 'Desglose de Cobros',
-              onPress: () => {
-                closeDrawer(() => {
-                  setStatsInitialTab('ventas_productos');
-                  setIsStatsVisible(true);
-                });
-              },
-            },
-          ],
-        },
-        {
-          id: 'personal',
-          label: 'Personal',
-          icon: APP_ICONS.userDefault,
-          pill: 'Gestión de Personal',
-          onPillPress: () => {
-            closeDrawer(() => {
-              setPersonalInitialOpenForm(false);
-              setIsPersonalVisible(true);
-            });
-          },
-          items: [
-            {
-              label: 'Plantel de Empleados',
-              onPress: () => {
+              id: 'personal',
+              label: 'Personal',
+              icon: APP_ICONS.userDefault,
+              pill: 'Gestión de Personal',
+              onPillPress: () => {
                 closeDrawer(() => {
                   setPersonalInitialOpenForm(false);
                   setIsPersonalVisible(true);
                 });
               },
+              items: [
+                {
+                  label: 'Plantel de Empleados',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setPersonalInitialOpenForm(false);
+                      setIsPersonalVisible(true);
+                    });
+                  },
+                },
+                {
+                  label: 'Registrar Empleado',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setPersonalInitialOpenForm(true);
+                      setIsPersonalVisible(true);
+                    });
+                  },
+                },
+                ...(puedeVerPagos
+                  ? [
+                    {
+                      label: 'Control de Salarios',
+                      onPress: () => {
+                        closeDrawer(() => {
+                          setPagosInitialTab('salarios');
+                          setPagosInitialModal(null);
+                          setIsPagosVisible(true);
+                        });
+                      },
+                    },
+                  ]
+                  : []),
+              ],
             },
+          ]
+          : []),
+        ...(puedeVerFacturacion || puedeVerPagos
+          ? [
             {
-              label: 'Registrar Empleado',
-              onPress: () => {
+              id: 'compras',
+              label: puedeVerPagos ? 'Compras' : 'Facturas',
+              icon: APP_ICONS.statistics,
+              pill: puedeVerPagos ? 'Pagos y Proveedores' : 'Facturas y Comprobantes',
+              onPillPress: () => {
                 closeDrawer(() => {
-                  setPersonalInitialOpenForm(true);
-                  setIsPersonalVisible(true);
+                  if (puedeVerPagos) {
+                    setPagosInitialTab('proveedores');
+                    setPagosInitialModal(null);
+                    setIsPagosVisible(true);
+                  } else {
+                    setIsFacturasVisible(true);
+                  }
                 });
               },
+              items: [
+                ...(puedeVerFacturacion
+                  ? [
+                    {
+                      label: 'Facturas y Comprobantes',
+                      onPress: () => {
+                        closeDrawer(() => setIsFacturasVisible(true));
+                      },
+                    },
+                  ]
+                  : []),
+                ...(puedeVerPagos
+                  ? [
+                    {
+                      label: 'Directorio de Proveedores',
+                      onPress: () => {
+                        closeDrawer(() => {
+                          setPagosInitialTab('proveedores');
+                          setPagosInitialModal(null);
+                          setIsPagosVisible(true);
+                        });
+                      },
+                    },
+                    {
+                      label: 'Registro de Gastos',
+                      onPress: () => {
+                        closeDrawer(() => {
+                          setPagosInitialTab('proveedores');
+                          setPagosInitialModal('gasto');
+                          setIsPagosVisible(true);
+                        });
+                      },
+                    },
+                  ]
+                  : []),
+              ],
             },
+          ]
+          : []),
+        ...(puedeVerCms
+          ? [
             {
-              label: 'Control de Salarios',
-              onPress: () => {
-                closeDrawer(() => {
-                  setPagosInitialTab('salarios');
-                  setPagosInitialModal(null);
-                  setIsPagosVisible(true);
-                });
-              },
-            },
-          ],
-        },
-        {
-          id: 'compras',
-          label: 'Compras',
-          icon: APP_ICONS.statistics,
-          pill: 'Pagos y Proveedores',
-          onPillPress: () => {
-            closeDrawer(() => {
-              setPagosInitialTab('proveedores');
-              setPagosInitialModal(null);
-              setIsPagosVisible(true);
-            });
-          },
-          items: [
-            {
-              label: 'Facturas y Comprobantes',
-              onPress: () => {
-                closeDrawer(() => setIsFacturasVisible(true));
-              },
-            },
-            {
-              label: 'Directorio de Proveedores',
-              onPress: () => {
-                closeDrawer(() => {
-                  setPagosInitialTab('proveedores');
-                  setPagosInitialModal(null);
-                  setIsPagosVisible(true);
-                });
-              },
-            },
-            {
-              label: 'Registro de Gastos',
-              onPress: () => {
-                closeDrawer(() => {
-                  setPagosInitialTab('proveedores');
-                  setPagosInitialModal('gasto');
-                  setIsPagosVisible(true);
-                });
-              },
-            },
-          ],
-        },
-        {
-          id: 'catalogo',
-          label: 'Catálogo',
-          icon: APP_ICONS.hamburguesa || APP_ICONS.todos,
-          pill: 'CMS Menú y Precios',
-          onPillPress: () => {
-            closeDrawer(() => {
-              setCmsInitialTab('platos');
-              setIsCmsVisible(true);
-            });
-          },
-          items: [
-            {
-              label: 'Modificar Productos y Precios',
-              onPress: () => {
+              id: 'catalogo',
+              label: 'Catálogo',
+              icon: APP_ICONS.hamburguesa || APP_ICONS.todos,
+              pill: 'CMS Menú y Precios',
+              onPillPress: () => {
                 closeDrawer(() => {
                   setCmsInitialTab('platos');
                   setIsCmsVisible(true);
                 });
               },
+              items: [
+                {
+                  label: 'Modificar Productos y Precios',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setCmsInitialTab('platos');
+                      setIsCmsVisible(true);
+                    });
+                  },
+                },
+                {
+                  label: 'Administrar Categorías',
+                  onPress: () => {
+                    closeDrawer(() => {
+                      setCmsInitialTab('categorias');
+                      setIsCmsVisible(true);
+                    });
+                  },
+                },
+              ],
             },
-            {
-              label: 'Administrar Categorías',
-              onPress: () => {
-                closeDrawer(() => {
-                  setCmsInitialTab('categorias');
-                  setIsCmsVisible(true);
-                });
-              },
-            },
-          ],
-        },
+          ]
+          : []),
       ]
       : []),
     {
       id: 'cuenta',
       label: 'Cuenta',
       icon: APP_ICONS.admin,
-      pill: userProfile?.nombre || 'Mi Perfil',
-      pillSubtitle: getRoleLabel(userProfile).toUpperCase(),
-      onPillPress: () => { },
-      items: [
-        {
-          label: `Sucursal: ${getSucursalName(userProfile?.sucursal_id)}`,
-          onPress: () => { },
-        },
-        {
-          label: userProfile?.email || 'Sin correo',
-          onPress: () => { },
-        },
-        {
-          label: 'Cerrar Sesión',
-          isDanger: true,
-          onPress: () => {
-            closeDrawer(handleLogout);
-          },
-        },
+      pill: 'Usuarios y Accesos',
+      onPillPress: () => {
+        if (esAdmin) {
+          closeDrawer(() => setIsUsuariosVisible(true));
+        }
+      },
+      infoRows: [
+        ...(userProfile?.empresa?.nombre_fantasia
+          ? [{ label: 'Local', value: userProfile.empresa.nombre_fantasia }]
+          : []),
+        { label: 'Sucursal', value: getSucursalName(userProfile?.sucursal_id) },
+        { label: 'Correo', value: userProfile?.email || 'Sin correo' },
+        { label: 'Plan', value: planActual.nombre },
       ],
+      items: [
+        ...(esAdmin
+          ? [
+            {
+              label: 'Gestión de usuarios',
+              onPress: () => {
+                closeDrawer(() => setIsUsuariosVisible(true));
+              },
+            },
+            {
+              label: 'Datos Fiscales y SIFEN',
+              onPress: () => {
+                closeDrawer(() => setIsEmpresaConfigVisible(true));
+              },
+            },
+          ]
+          : []),
+      ],
+      footerAction: {
+        label: 'Cerrar Sesión',
+        isDanger: true,
+        onPress: () => {
+          closeDrawer(handleLogout);
+        },
+      },
     },
   ];
 
@@ -2038,31 +2077,84 @@ export default function CajeroScreen({
                   </TouchableOpacity>
 
                   {/* LISTA DE ENLACES / ACCIONES */}
-                  <View style={styles.submenuLinksList}>
-                    {currentDrawerTab.items.map((sub, idx) => (
+                  {currentDrawerTab.items && currentDrawerTab.items.length > 0 ? (
+                    <View style={styles.submenuLinksList}>
+                      {currentDrawerTab.items.map((sub, idx) => (
+                        <TouchableOpacity
+                          key={idx}
+                          style={[
+                            styles.submenuLinkItem,
+                            isMobile && styles.submenuLinkItemMobile,
+                            sub.isDanger && styles.submenuLinkItemDanger,
+                          ]}
+                          onPress={sub.onPress}
+                          activeOpacity={0.65}
+                        >
+                          <Text
+                            style={[
+                              styles.submenuLinkText,
+                              isMobile && styles.submenuLinkTextMobile,
+                              sub.isDanger && styles.submenuLinkDanger,
+                            ]}
+                          >
+                            {sub.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ) : null}
+                </ScrollView>
+
+                {/* BLOQUE INFERIOR: INFORMACIÓN DE CUENTA + ACCIÓN FIJA (Cerrar Sesión) */}
+                {(currentDrawerTab.infoRows && currentDrawerTab.infoRows.length > 0) ||
+                  currentDrawerTab.footerAction ? (
+                  <View style={styles.submenuFooter}>
+                    {currentDrawerTab.infoRows && currentDrawerTab.infoRows.length > 0 ? (
+                      <View style={styles.submenuInfoCard}>
+                        {currentDrawerTab.infoRows.map((info, idx) => (
+                          <View
+                            key={idx}
+                            style={[
+                              styles.submenuInfoRow,
+                              idx < currentDrawerTab.infoRows.length - 1 &&
+                              styles.submenuInfoRowBorder,
+                            ]}
+                          >
+                            <Text style={styles.submenuInfoLabel}>{info.label}</Text>
+                            <Text style={styles.submenuInfoValue} numberOfLines={1}>
+                              {info.value}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+
+                    {currentDrawerTab.footerAction ? (
                       <TouchableOpacity
-                        key={idx}
                         style={[
                           styles.submenuLinkItem,
                           isMobile && styles.submenuLinkItemMobile,
-                          sub.isDanger && styles.submenuLinkItemDanger,
+                          currentDrawerTab.footerAction.isDanger &&
+                          styles.submenuLinkItemDanger,
+                          styles.submenuFooterBtn,
                         ]}
-                        onPress={sub.onPress}
-                        activeOpacity={0.65}
+                        onPress={currentDrawerTab.footerAction.onPress}
+                        activeOpacity={0.7}
                       >
                         <Text
                           style={[
                             styles.submenuLinkText,
                             isMobile && styles.submenuLinkTextMobile,
-                            sub.isDanger && styles.submenuLinkDanger,
+                            currentDrawerTab.footerAction.isDanger &&
+                            styles.submenuLinkDanger,
                           ]}
                         >
-                          {sub.label}
+                          {currentDrawerTab.footerAction.label}
                         </Text>
                       </TouchableOpacity>
-                    ))}
+                    ) : null}
                   </View>
-                </ScrollView>
+                ) : null}
               </View>
             </View>
           </Animated.View>
@@ -2190,6 +2282,33 @@ export default function CajeroScreen({
         />
       </Modal>
 
+      {/* ── USUARIOS Y ACCESOS MODAL (Admin) ────────────────────────── */}
+      <Modal
+        visible={isUsuariosVisible}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={() => setIsUsuariosVisible(false)}
+      >
+        <UsuariosScreen
+          userProfile={userProfile}
+          onClose={() => setIsUsuariosVisible(false)}
+        />
+      </Modal>
+
+      {/* ── DATOS FISCALES Y SIFEN MODAL (Admin) ───────────────────────── */}
+      <Modal
+        visible={isEmpresaConfigVisible}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={() => setIsEmpresaConfigVisible(false)}
+      >
+        <EmpresaConfigScreen
+          userProfile={userProfile}
+          onClose={() => setIsEmpresaConfigVisible(false)}
+          onEmpresaUpdated={onEmpresaUpdated}
+        />
+      </Modal>
+
       {/* ── TICKET / FACTURA VISOR MODAL (Al registrar un pedido) ────────────────── */}
       <TicketFacturaModal
         visible={!!ultimoComprobante}
@@ -2197,6 +2316,12 @@ export default function CajeroScreen({
         factura={ultimoComprobante?.factura}
         items={ultimoComprobante?.items}
         sucursalNombre={getSucursalName(userProfile?.sucursal_id)}
+        empresaData={userProfile?.empresa}
+        onFacturaUpdated={(actualizada) =>
+          setUltimoComprobante((prev) =>
+            prev ? { ...prev, factura: { ...prev.factura, ...actualizada } } : prev
+          )
+        }
       />
     </SafeAreaView>
   );
@@ -4085,6 +4210,40 @@ const styles = StyleSheet.create({
   },
   submenuLinksList: {
     gap: 8,
+  },
+  submenuInfoCard: {
+    backgroundColor: 'transparent',
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    marginBottom: 14,
+  },
+  submenuInfoRow: {
+    paddingVertical: 8,
+  },
+  submenuInfoRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: POS_COLORS.line,
+  },
+  submenuInfoLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: POS_COLORS.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 2,
+  },
+  submenuInfoValue: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: POS_COLORS.ink,
+  },
+  submenuFooter: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: POS_COLORS.line,
+  },
+  submenuFooterBtn: {
+    alignItems: 'center',
   },
   submenuLinkItem: {
     paddingVertical: 12,

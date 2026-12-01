@@ -5,6 +5,7 @@ import {
   resolveRoleId,
   getRoleCode,
 } from '../config/roles';
+import { resolvePlan } from '../config/plans';
 
 /**
  * AuthService
@@ -88,6 +89,7 @@ class AuthService {
           ...perfil,
           rol_id: rolId,
           rol: getRoleCode(rolId),
+          plan: perfil.plan || resolvePlan(perfil),
         };
       }
 

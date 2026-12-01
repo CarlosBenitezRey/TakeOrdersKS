@@ -203,45 +203,70 @@ export default function FacturasScreen({ userProfile, onClose }) {
           data={facturasFiltradas}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <View style={styles.facturaCard}>
-              <View style={styles.cardTop}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.facturaNum}>{item.numero_factura}</Text>
-                  <Text style={styles.clienteName}>{item.cliente_nombre}</Text>
-                  <Text style={styles.clienteRuc}>RUC / CI: {item.cliente_ruc}</Text>
+          renderItem={({ item }) => {
+            const estadoSifen = (item.estado_sifen || 'local').toLowerCase();
+            const badgeStyle =
+              estadoSifen === 'aprobado'
+                ? { bg: '#ECFDF5', text: '#047857', label: 'APROBADO SIFEN' }
+                : estadoSifen === 'pendiente'
+                ? { bg: '#FFF8E8', text: '#A66A16', label: 'PENDIENTE SIFEN' }
+                : estadoSifen === 'rechazado' || estadoSifen === 'error'
+                ? { bg: '#FFF1F2', text: '#BE123C', label: 'ERROR SIFEN' }
+                : { bg: POS_COLORS.surface, text: POS_COLORS.muted, label: 'INTERNO' };
+
+            return (
+              <View style={styles.facturaCard}>
+                <View style={styles.cardTop}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={styles.facturaNum}>{item.numero_factura}</Text>
+                      <View style={[styles.sifenStatusPill, { backgroundColor: badgeStyle.bg }]}>
+                        <Text style={[styles.sifenStatusPillText, { color: badgeStyle.text }]}>
+                          {badgeStyle.label}
+                          {item.sifen_ambiente === 'sandbox' ? ' · SBX' : ''}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.clienteName}>{item.cliente_nombre}</Text>
+                    <Text style={styles.clienteRuc}>RUC / CI: {item.cliente_ruc}</Text>
+                    {item.cdc ? (
+                      <Text style={styles.cdcText} numberOfLines={1}>
+                        CDC: {item.cdc}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.amountBox}>
+                    <Text style={styles.amountTotal}>Gs. {formatPrice(item.total)}</Text>
+                    <Text style={styles.amountIva}>IVA 10%: Gs. {formatPrice(item.iva_10)}</Text>
+                  </View>
                 </View>
 
-                <View style={styles.amountBox}>
-                  <Text style={styles.amountTotal}>Gs. {formatPrice(item.total)}</Text>
-                  <Text style={styles.amountIva}>IVA 10%: Gs. {formatPrice(item.iva_10)}</Text>
+                <View style={styles.cardDivider} />
+
+                <View style={styles.cardBottom}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.dateText}>
+                      {new Date(item.created_at).toLocaleString('es-PY')}
+                    </Text>
+                    {item.sucursales?.nombre ? (
+                      <Text style={styles.metaText}>{item.sucursales.nombre}</Text>
+                    ) : null}
+                    <Text style={styles.metaText}>
+                      {item.metodo_pago?.toUpperCase()} · {item.condicion_venta?.toUpperCase()}
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.viewTicketBtn}
+                    onPress={() => handleVerComprobante(item)}
+                  >
+                    <Text style={styles.viewTicketBtnText}>Ver Ticket</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
-
-              <View style={styles.cardDivider} />
-
-              <View style={styles.cardBottom}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.dateText}>
-                    📅 {new Date(item.created_at).toLocaleString('es-PY')}
-                  </Text>
-                  <Text style={styles.metaText}>
-                    {item.sucursales?.nombre ? `📍 ${item.sucursales.nombre}` : ''}
-                  </Text>
-                  <Text style={styles.metaText}>
-                    {item.metodo_pago?.toUpperCase()} · {item.condicion_venta?.toUpperCase()}
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.viewTicketBtn}
-                  onPress={() => handleVerComprobante(item)}
-                >
-                  <Text style={styles.viewTicketBtnText}>🧾 Ver Ticket</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
+            );
+          }}
         />
       )}
 
@@ -253,6 +278,17 @@ export default function FacturasScreen({ userProfile, onClose }) {
           factura={facturaSeleccionada}
           items={itemsSeleccionados}
           sucursalNombre={facturaSeleccionada.sucursales?.nombre || 'Sucursal Principal'}
+          empresaData={userProfile?.empresa}
+          onFacturaUpdated={(actualizada) => {
+            setFacturaSeleccionada((prev) =>
+              prev ? { ...prev, ...actualizada } : actualizada
+            );
+            setFacturas((prev) =>
+              prev.map((f) =>
+                f.id === actualizada.id ? { ...f, ...actualizada } : f
+              )
+            );
+          }}
         />
       )}
     </SafeAreaView>
@@ -416,6 +452,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: POS_COLORS.primaryDark,
+  },
+  sifenStatusPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  sifenStatusPillText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  cdcText: {
+    fontSize: 10.5,
+    color: POS_COLORS.muted,
+    marginTop: 2,
   },
   clienteName: {
     fontSize: 15,

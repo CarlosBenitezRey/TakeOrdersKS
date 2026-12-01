@@ -19,5 +19,9 @@
     "web": "expo start --web",
     "build": "expo export -p web"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@types/react": "~19.2.14",
+    "typescript": "~6.0.3"
+  }
 }

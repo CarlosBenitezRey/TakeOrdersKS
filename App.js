@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View, Text, TouchableOpacity, SafeAreaView } from 'react-native';
 import authService from './src/services/AuthService';
 import LoginScreen from './src/screens/LoginScreen';
 import CajeroScreen from './src/screens/CajeroScreen';
@@ -14,6 +14,11 @@ import {
   isCocinaRole,
   isAdminOnlyRole,
 } from './src/config/roles';
+import {
+  hasPlanModule,
+  isSubscriptionActive,
+  resolvePlan,
+} from './src/config/plans';
 
 // Eliminar el borde/outline azul por defecto del navegador al hacer foco en inputs
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -115,6 +120,19 @@ export default function App() {
     }
   };
 
+  const handleEmpresaUpdated = (empresaActualizada) => {
+    if (!empresaActualizada) return;
+    setUserProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            empresa: empresaActualizada,
+            plan: resolvePlan({ empresa: empresaActualizada }),
+          }
+        : prev
+    );
+  };
+
   // Splash loader mientras se recupera el estado de sesión
   if (checkingAuth) {
     return (
@@ -131,12 +149,173 @@ export default function App() {
     return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
   }
 
+  // Bloqueo si la cuenta individual del usuario fue suspendida por el Admin
+  if (userProfile.activo === false) {
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: '#07130D',
+          justifyContent: 'center',
+          alignItems: 'center',
+          padding: 24,
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 400,
+            backgroundColor: '#FFFFFF',
+            borderRadius: 22,
+            padding: 28,
+            alignItems: 'center',
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 12,
+              fontWeight: '800',
+              color: '#BE123C',
+              letterSpacing: 1,
+              marginBottom: 8,
+            }}
+          >
+            CUENTA SUSPENDIDA
+          </Text>
+          <Text
+            style={{
+              fontSize: 20,
+              fontWeight: '900',
+              color: '#17231C',
+              textAlign: 'center',
+              marginBottom: 10,
+            }}
+          >
+            Acceso deshabilitado
+          </Text>
+          <Text
+            style={{
+              fontSize: 14,
+              color: '#56645B',
+              textAlign: 'center',
+              lineHeight: 20,
+              marginBottom: 22,
+            }}
+          >
+            Tu cuenta fue suspendida por el administrador de tu empresa. Consultá
+            con el encargado si necesitás reactivarla.
+          </Text>
+          <TouchableOpacity
+            style={{
+              backgroundColor: '#183B2A',
+              paddingVertical: 13,
+              paddingHorizontal: 24,
+              borderRadius: 12,
+              width: '100%',
+              alignItems: 'center',
+            }}
+            onPress={handleLogoutSession}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>
+              Volver al inicio de sesión
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Bloqueo automático si la suscripción de la empresa está suspendida o vencida
+  if (!isSubscriptionActive(userProfile)) {
+    const planActual = resolvePlan(userProfile);
+    const nombreEmpresa =
+      userProfile?.empresa?.nombre_fantasia || 'Tu empresa';
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: '#07130D',
+          justifyContent: 'center',
+          alignItems: 'center',
+          padding: 24,
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 420,
+            backgroundColor: '#FFFFFF',
+            borderRadius: 22,
+            padding: 28,
+            alignItems: 'center',
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 12,
+              fontWeight: '800',
+              color: '#BE123C',
+              letterSpacing: 1,
+              marginBottom: 8,
+            }}
+          >
+            SUSCRIPCIÓN INACTIVA
+          </Text>
+          <Text
+            style={{
+              fontSize: 22,
+              fontWeight: '900',
+              color: '#17231C',
+              textAlign: 'center',
+              marginBottom: 10,
+            }}
+          >
+            {nombreEmpresa}
+          </Text>
+          <Text
+            style={{
+              fontSize: 14,
+              color: '#56645B',
+              textAlign: 'center',
+              lineHeight: 20,
+              marginBottom: 22,
+            }}
+          >
+            El acceso para tu Plan {planActual.nombre} se encuentra temporalmente
+            suspendido o vencido. Contactá con soporte para renovar tu suscripción.
+          </Text>
+          <TouchableOpacity
+            style={{
+              backgroundColor: '#183B2A',
+              paddingVertical: 13,
+              paddingHorizontal: 24,
+              borderRadius: 12,
+              width: '100%',
+              alignItems: 'center',
+            }}
+            onPress={handleLogoutSession}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>
+              Volver al inicio de sesión
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const rolId = resolveRoleId(userProfile);
   const esRolDelivery = rolId === ROLE_IDS.DELIVERY || isDeliveryRole(userProfile);
+  const puedeUsarDelivery = hasPlanModule(userProfile, 'delivery');
 
   // Rol admin (id = 2): acceso exclusivo a finanzas y gestión (sin Cocina ni Cajero)
   if (rolId === ROLE_IDS.ADMIN || isAdminOnlyRole(userProfile)) {
-    return <BalanceScreen userProfile={userProfile} />;
+    return (
+      <BalanceScreen
+        userProfile={userProfile}
+        onEmpresaUpdated={handleEmpresaUpdated}
+      />
+    );
   }
 
   // Rol delivery (id = 5): acceso exclusivo a DeliveryScreen (sin botones Cajero ni Cocina)
@@ -149,9 +328,9 @@ export default function App() {
     );
   }
 
-  // Rol cocinero (id = 4): acceso directo a CocinaScreen (y puede ver Delivery)
+  // Rol cocinero (id = 4): acceso directo a CocinaScreen (y puede ver Delivery si su plan lo incluye)
   if (rolId === ROLE_IDS.COCINERO || isCocinaRole(userProfile)) {
-    return currentView === 'delivery' ? (
+    return currentView === 'delivery' && puedeUsarDelivery ? (
       <DeliveryScreen
         userProfile={userProfile}
         onNavigateCocina={() => setCurrentView('cocina')}
@@ -160,7 +339,9 @@ export default function App() {
     ) : (
       <CocinaScreen
         userProfile={userProfile}
-        onNavigateDelivery={() => setCurrentView('delivery')}
+        onNavigateDelivery={
+          puedeUsarDelivery ? () => setCurrentView('delivery') : undefined
+        }
       />
     );
   }
@@ -170,12 +351,14 @@ export default function App() {
       <CocinaScreen
         userProfile={userProfile}
         onSwitchView={() => setCurrentView('cajero')}
-        onNavigateDelivery={() => setCurrentView('delivery')}
+        onNavigateDelivery={
+          puedeUsarDelivery ? () => setCurrentView('delivery') : undefined
+        }
       />
     );
   }
 
-  if (currentView === 'delivery') {
+  if (currentView === 'delivery' && puedeUsarDelivery) {
     return (
       <DeliveryScreen
         userProfile={userProfile}
@@ -190,7 +373,10 @@ export default function App() {
     <CajeroScreen
       userProfile={userProfile}
       onSwitchView={() => setCurrentView('cocina')}
-      onNavigateDelivery={() => setCurrentView('delivery')}
+      onNavigateDelivery={
+        puedeUsarDelivery ? () => setCurrentView('delivery') : undefined
+      }
+      onEmpresaUpdated={handleEmpresaUpdated}
     />
   );
 }
