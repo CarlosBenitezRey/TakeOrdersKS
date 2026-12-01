@@ -962,7 +962,7 @@ export default function BalanceScreen({
               {arqueo.ventasPendiente > 0 && (
                 <View style={styles.card}>
                   <Text style={[styles.cardTitle, { color: '#F59E0B' }]}>
-                    ⏳ Cobranzas Pendientes (A Deber)
+                    Cobranzas Pendientes (A Deber)
                   </Text>
                   <View style={styles.desgloseRow}>
                     <Text style={styles.desgloseLabel}>
@@ -984,7 +984,7 @@ export default function BalanceScreen({
             <View style={styles.sectionContainer}>
               {/* Top 5 Productos */}
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>🏆 Top 5 Productos Más Vendidos</Text>
+                <Text style={styles.cardTitle}>Top 5 Productos Más Vendidos</Text>
                 {balance?.topProductos?.length === 0 ? (
                   <Text style={styles.emptyText}>No hay ventas en este período</Text>
                 ) : (
