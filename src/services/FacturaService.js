@@ -4,7 +4,7 @@ import facturaRepository from '../repositories/FacturaRepository';
 import { getEmpresaFiscalData } from '../config/plans';
 
 export const DATOS_EMPRESA = {
-  nombreFantasia: 'SMASH BURGERS',
+  nombreFantasia: 'TakeOrders',
   razonSocial:    'Kings Solutions S.A.',
   ruc:            '80084920-3',
   actividad:      'Venta de Comidas Rápidas y Bebidas',
