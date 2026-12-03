@@ -6,6 +6,7 @@ import {
   resolveRoleId,
   getRoleCode,
 } from '../config/roles';
+import { parseDDMMYYYYToISO } from '../utils/dateFormat';
 
 // Roles disponibles en el sistema (con su ID de tabla public.roles)
 export const ROLES_DISPONIBLES = ROLES_CATALOG;
@@ -169,6 +170,15 @@ class EmpleadoService {
     );
     const resolvedRolCode = getRoleCode(resolvedRolId);
 
+    let fechaIngresoISO = new Date().toISOString().split('T')[0];
+    if (fechaIngreso && String(fechaIngreso).trim()) {
+      const parsed = parseDDMMYYYYToISO(fechaIngreso);
+      if (!parsed) {
+        throw new Error('Ingresá la fecha de ingreso en formato dd/mm/aaaa');
+      }
+      fechaIngresoISO = parsed;
+    }
+
     return {
       nombre:        nombre.trim(),
       rol_id:        resolvedRolId,
@@ -176,7 +186,7 @@ class EmpleadoService {
       sucursal_id:   sucursalId || null,
       sueldo_base:   sueldoBase ? parseInt(String(sueldoBase).replace(/\D/g, ''), 10) : 0,
       telefono:      telefono?.trim() || null,
-      fecha_ingreso: fechaIngreso || new Date().toISOString().split('T')[0],
+      fecha_ingreso: fechaIngresoISO,
       activo:        true,
     };
   }

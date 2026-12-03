@@ -119,6 +119,102 @@ class OrderService {
   }
 
   /**
+   * Registra una operación/venta de una fecha anterior directamente como `entregado`,
+   * sin disparar comandas en Cocina ni en Delivery, para reflejarla en el Balance.
+   *
+   * @param {Array}  carrito - Array de { producto, cantidad }.
+   * @param {object} opciones
+   * @param {string} opciones.fechaIso - Fecha/hora ISO de la operación.
+   * @param {string} opciones.tipoPedido - 'local'|'retiro'|'delivery'
+   * @param {string} opciones.metodoPago - 'efectivo'|'tarjeta'|'transferencia'|'qr'
+   * @param {string|null} opciones.sucursalId - UUID real de la sucursal.
+   * @param {string|null} opciones.usuarioId
+   * @param {string} opciones.cliente
+   * @param {string} opciones.notas
+   */
+  async crearPedidoRetroactivo(
+    carrito,
+    {
+      fechaIso,
+      tipoPedido = 'local',
+      metodoPago = 'efectivo',
+      sucursalId = null,
+      usuarioId = null,
+      cliente = '',
+      notas = '',
+    }
+  ) {
+    if (!carrito || carrito.length === 0) {
+      throw new Error('Seleccioná al menos un producto para registrar la operación');
+    }
+
+    const fechaDate = fechaIso ? new Date(fechaIso) : null;
+    if (!fechaDate || Number.isNaN(fechaDate.getTime())) {
+      throw new Error('Ingresá una fecha y hora válida');
+    }
+    if (fechaDate.getTime() > Date.now() + 60 * 1000) {
+      throw new Error('La fecha de la operación anterior no puede ser futura');
+    }
+
+    const modalidad = ['local', 'retiro', 'delivery'].includes(tipoPedido)
+      ? tipoPedido
+      : 'local';
+
+    const total = carrito.reduce(
+      (sum, item) => sum + Number(item.producto.precio || 0) * Number(item.cantidad || 0),
+      0
+    );
+
+    let usuarioIdValido = null;
+    if (usuarioId) {
+      const existe = await usuarioRepository.existeEnTabla(usuarioId);
+      usuarioIdValido = existe ? usuarioId : null;
+    }
+
+    const mesaFinal =
+      modalidad === 'retiro'
+        ? 'Para retirar'
+        : modalidad === 'delivery'
+          ? 'Delivery'
+          : 'Carga anterior';
+
+    const metadataEntrega = {
+      tipoPedido: modalidad,
+      esRetroactivo: true,
+      cargadoEn: new Date().toISOString(),
+      detallesItems: carrito.map((item) => ({
+        producto_id: item.producto.id,
+        cantidad: item.cantidad,
+        precio: item.producto.precio,
+        nombreBase: item.producto.nombreOriginal || item.producto.nombre,
+        nombreMostrar: item.producto.nombre,
+      })),
+    };
+
+    const pedidoData = {
+      estado: 'entregado',
+      tipo: modalidad,
+      mesa: mesaFinal,
+      cliente: cliente?.trim() || null,
+      notas: notas?.trim() || null,
+      observacion: JSON.stringify(metadataEntrega),
+      total,
+      metodo_pago: metodoPago || 'efectivo',
+      usuario_id: usuarioIdValido,
+      sucursal_id: sucursalId || null,
+      created_at: fechaDate.toISOString(),
+    };
+
+    const detalles = carrito.map((item) => ({
+      producto_id: item.producto.id,
+      cantidad: item.cantidad,
+      precio: item.producto.precio,
+    }));
+
+    return await pedidoRepository.crear(pedidoData, detalles);
+  }
+
+  /**
    * Separa limpiamente una URL de ubicación (Google Maps / Waze / https)
    * de cualquier texto de referencia o dirección escrita, evitando que se
    * mezclen al abrir el mapa.

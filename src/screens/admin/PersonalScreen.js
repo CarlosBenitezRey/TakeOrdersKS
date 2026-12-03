@@ -36,6 +36,11 @@ import {
   isSuperAdminRole,
 } from '../../config/roles';
 import { resolvePlan } from '../../config/plans';
+import {
+  formatDateDDMMYYYY,
+  todayDDMMYYYY,
+  maskDateInputDDMMYYYY,
+} from '../../utils/dateFormat';
 import PremiumLoader from '../../components/PremiumLoader';
 import InteractiveCard from '../../components/InteractiveCard';
 
@@ -48,7 +53,7 @@ const FORM_INICIAL = {
   sucursalId: null,
   sueldoBase: '',
   telefono: '',
-  fechaIngreso: new Date().toISOString().split('T')[0],
+  fechaIngreso: todayDDMMYYYY(),
   tieneAcceso: true,
   email: '',
   password: '',
@@ -156,7 +161,9 @@ export default function PersonalScreen({
       sucursalId: empleado.sucursal_id || null,
       sueldoBase: String(empleado.sueldo_base || ''),
       telefono: empleado.telefono || '',
-      fechaIngreso: empleado.fecha_ingreso || new Date().toISOString().split('T')[0],
+      fechaIngreso: empleado.fecha_ingreso
+        ? formatDateDDMMYYYY(empleado.fecha_ingreso)
+        : todayDDMMYYYY(),
       tieneAcceso: accesoActivo,
       email: empleado.usuario?.email || '',
       password: '',
@@ -568,13 +575,20 @@ export default function PersonalScreen({
               />
 
               {/* Fecha de ingreso */}
-              <Text style={styles.fieldLabel}>Fecha de Ingreso (AAAA-MM-DD)</Text>
+              <Text style={styles.fieldLabel}>Fecha de Ingreso (dd/mm/aaaa)</Text>
               <TextInput
                 style={styles.fieldInput}
-                placeholder="Ej. 2025-01-15"
+                placeholder="Ej. 15/01/2025"
                 placeholderTextColor={POS_COLORS.muted}
                 value={formData.fechaIngreso}
-                onChangeText={(v) => setFormData((p) => ({ ...p, fechaIngreso: v }))}
+                onChangeText={(v) =>
+                  setFormData((p) => ({
+                    ...p,
+                    fechaIngreso: maskDateInputDDMMYYYY(v),
+                  }))
+                }
+                keyboardType="numeric"
+                maxLength={10}
               />
 
               {/* Sección unificada: Acceso al sistema */}

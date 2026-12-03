@@ -1,4 +1,5 @@
 import pagoRepository from '../repositories/PagoRepository';
+import { parseDDMMYYYYToISO } from '../utils/dateFormat';
 
 export const METODOS_PAGO_EGRESO = [
   { label: 'Transferencia Bancaria', value: 'transferencia' },
@@ -49,11 +50,15 @@ class PagoService {
       throw new Error('Debe indicar el período del salario (ej. 2026-10)');
     }
 
+    const fechaPagoISO = fechaPago
+      ? parseDDMMYYYYToISO(fechaPago) || new Date().toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0];
+
     const payload = {
       empleado_id: empleadoId,
       monto:       montoNum,
       periodo:     periodo.trim(),
-      fecha_pago:  fechaPago || new Date().toISOString().split('T')[0],
+      fecha_pago:  fechaPagoISO,
       metodo_pago: metodoPago || 'transferencia',
       notas:       notas?.trim() || null,
       usuario_id:  usuarioId || null,
@@ -103,11 +108,15 @@ class PagoService {
       throw new Error('El monto del pago debe ser mayor a cero');
     }
 
+    const fechaISO = fecha
+      ? parseDDMMYYYYToISO(fecha) || new Date().toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0];
+
     const payload = {
       proveedor_id: proveedorId,
       concepto:     concepto.trim(),
       monto:        montoNum,
-      fecha:        fecha || new Date().toISOString().split('T')[0],
+      fecha:        fechaISO,
       estado:       estado || 'pagado',
       metodo_pago:  metodoPago || 'transferencia',
       sucursal_id:  sucursalId || null,

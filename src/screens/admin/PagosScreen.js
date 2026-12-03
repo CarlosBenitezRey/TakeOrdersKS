@@ -31,6 +31,7 @@ import {
 } from '../../theme/theme';
 import { PRODUCT_CONFIG } from '../../config/productConfig';
 import PremiumLoader from '../../components/PremiumLoader';
+import { formatDateDDMMYYYY, todayDDMMYYYY } from '../../utils/dateFormat';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 
@@ -77,7 +78,7 @@ export default function PagosScreen({
     empleadoId: '',
     monto: '',
     periodo: pagoService.getPeriodosDisponibles()[0]?.value || '',
-    fechaPago: new Date().toISOString().split('T')[0],
+    fechaPago: todayDDMMYYYY(),
     metodoPago: 'transferencia',
     notas: '',
   });
@@ -108,7 +109,7 @@ export default function PagosScreen({
     proveedorId: '',
     concepto: '',
     monto: '',
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: todayDDMMYYYY(),
     estado: 'pagado',
     metodoPago: 'transferencia',
     sucursalId: userProfile?.sucursal_id || null,
@@ -178,7 +179,7 @@ export default function PagosScreen({
         empleadoId: '',
         monto: '',
         periodo: pagoService.getPeriodosDisponibles()[0]?.value || '',
-        fechaPago: new Date().toISOString().split('T')[0],
+        fechaPago: todayDDMMYYYY(),
         metodoPago: 'transferencia',
         notas: '',
       });
@@ -222,7 +223,7 @@ export default function PagosScreen({
         proveedorId: '',
         concepto: '',
         monto: '',
-        fecha: new Date().toISOString().split('T')[0],
+        fecha: todayDDMMYYYY(),
         estado: 'pagado',
         metodoPago: 'transferencia',
         sucursalId: userProfile?.sucursal_id || null,
@@ -467,7 +468,7 @@ export default function PagosScreen({
 
                     <View style={styles.cardFooter}>
                       <Text style={styles.footerInfo}>
-                        Fecha: {item.fecha_pago} · {item.metodo_pago?.toUpperCase()}
+                        Fecha: {formatDateDDMMYYYY(item.fecha_pago)} · {item.metodo_pago?.toUpperCase()}
                       </Text>
                       {item.notas ? (
                         <Text style={styles.notesText} numberOfLines={1}>
@@ -601,7 +602,7 @@ export default function PagosScreen({
 
                     <View style={styles.cardFooter}>
                       <Text style={styles.footerInfo}>
-                        Fecha: {item.fecha} · {item.metodo_pago?.toUpperCase()}
+                        Fecha: {formatDateDDMMYYYY(item.fecha)} · {item.metodo_pago?.toUpperCase()}
                         {item.sucursales?.nombre ? ` · ${item.sucursales.nombre}` : ''}
                       </Text>
 

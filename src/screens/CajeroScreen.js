@@ -65,8 +65,9 @@ export default function CajeroScreen({
   onEmpresaUpdated,
 }) {
   // ─── Lógica Responsive (Móvil, Tablet, Desktop) ──────────────────────────────
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isMobile = windowWidth < 600;
+  const isShortHeight = windowHeight < 560;
   const isTablet = windowWidth >= 600 && windowWidth < 1024;
   const isTabletDevice = windowWidth >= 600 && windowWidth <= 1180;
 
@@ -1874,16 +1875,26 @@ export default function CajeroScreen({
         onRequestClose={() => setIsCartVisible(false)}
       >
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, isShortHeight && styles.modalOverlayCompact]}
           activeOpacity={1}
           onPress={() => setIsCartVisible(false)}
         >
           <TouchableOpacity
-            style={[styles.modalContainer, isMobile && styles.modalContainerMobile]}
+            style={[
+              styles.modalContainer,
+              isMobile && styles.modalContainerMobile,
+              isShortHeight && styles.modalContainerCompact,
+            ]}
             activeOpacity={1}
             onPress={(e) => e?.stopPropagation?.()}
           >
-            <View style={[styles.modalHeader, isMobile && styles.modalHeaderMobile]}>
+            <View
+              style={[
+                styles.modalHeader,
+                isMobile && styles.modalHeaderMobile,
+                isShortHeight && styles.modalHeaderCompact,
+              ]}
+            >
               <View>
                 <Text style={styles.modalTitle}>Pedido actual</Text>
               </View>
@@ -1930,7 +1941,13 @@ export default function CajeroScreen({
               </View>
             )}
 
-            <View style={[styles.modalFooter, isMobile && styles.modalFooterMobile]}>
+            <View
+              style={[
+                styles.modalFooter,
+                isMobile && styles.modalFooterMobile,
+                isShortHeight && !isMobile && styles.modalFooterCompact,
+              ]}
+            >
               <View style={[styles.modalTotalRow, isMobile && styles.modalTotalRowMobile]}>
                 <View>
                   <Text style={styles.modalTotalLabel}>TOTAL A PAGAR</Text>
@@ -2944,6 +2961,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
   },
+  modalOverlayCompact: {
+    padding: 8,
+  },
   modalContainer: {
     backgroundColor: POS_COLORS.surfaceStrong,
     borderRadius: 26,
@@ -2952,6 +2972,7 @@ const styles = StyleSheet.create({
     maxHeight: '88%',
     width: '100%',
     maxWidth: 960,
+    flexShrink: 1,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -2962,6 +2983,11 @@ const styles = StyleSheet.create({
   modalContainerMobile: {
     maxHeight: '92%',
     borderRadius: 20,
+  },
+  modalContainerCompact: {
+    height: '96%',
+    maxHeight: '96%',
+    borderRadius: 16,
   },
   modalHeader: {
     flexShrink: 0,
@@ -2977,6 +3003,10 @@ const styles = StyleSheet.create({
   modalHeaderMobile: {
     paddingHorizontal: 16,
     paddingVertical: 14,
+  },
+  modalHeaderCompact: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   modalTitle: {
     color: POS_COLORS.ink,
@@ -3028,18 +3058,22 @@ const styles = StyleSheet.create({
   },
   modalBodyWide: {
     flex: 1,
-    minHeight: 360,
+    flexShrink: 1,
+    minHeight: 0,
     flexDirection: 'row',
     backgroundColor: POS_COLORS.canvas,
+    overflow: 'hidden',
   },
   modalProductsPane: {
     flex: 1.05,
+    minHeight: 0,
     padding: 18,
     borderRightWidth: 1,
     borderRightColor: POS_COLORS.line,
   },
   modalFormPane: {
     flex: 0.95,
+    minHeight: 0,
     backgroundColor: POS_COLORS.surfaceStrong,
   },
   modalFormPaneContent: {
@@ -3524,6 +3558,12 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'stretch',
     gap: 12,
+  },
+  modalFooterCompact: {
+    minHeight: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 14,
   },
   modalTotalRow: {
     flex: 1,

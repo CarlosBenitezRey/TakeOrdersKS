@@ -35,6 +35,7 @@ import FacturasScreen from './FacturasScreen';
 import MenuCmsScreen from './MenuCmsScreen';
 import MiPlanScreen from './MiPlanScreen';
 import EmpresaConfigScreen from './EmpresaConfigScreen';
+import OperacionAnteriorModal from '../../components/OperacionAnteriorModal';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
 
@@ -77,6 +78,7 @@ export default function BalanceScreen({
   const [cmsInitialTab, setCmsInitialTab] = useState('platos');
   const [isMiPlanVisible, setIsMiPlanVisible] = useState(false);
   const [isEmpresaConfigVisible, setIsEmpresaConfigVisible] = useState(false);
+  const [isOperacionAnteriorVisible, setIsOperacionAnteriorVisible] = useState(false);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
@@ -222,6 +224,12 @@ export default function BalanceScreen({
             action: () => {
               setActiveTab('ventas_productos');
               closeDrawer();
+            },
+          },
+          {
+            label: 'Cargar operación anterior',
+            action: () => {
+              closeDrawer(() => setIsOperacionAnteriorVisible(true));
             },
           },
         ],
@@ -438,7 +446,7 @@ export default function BalanceScreen({
       <View style={[styles.header, isMobile && styles.headerMobile]}>
         <View style={styles.headerTextContainer}>
           <Text style={[styles.headerTitle, isMobile && styles.headerTitleMobile]}>
-            Balance & Finanzas
+            Balance y Finanzas
           </Text>
           <Text
             style={styles.headerSubtitle}
@@ -1046,6 +1054,19 @@ export default function BalanceScreen({
         </ScrollView>
       )}
 
+      {/* ─── Acción inferior: Cargar Operaciones anteriores ──────────────────── */}
+      <View style={styles.bottomActionBar}>
+        <TouchableOpacity
+          style={styles.btnOperacionAnteriorBottom}
+          onPress={() => setIsOperacionAnteriorVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.btnOperacionAnteriorBottomText}>
+            Cargar Operaciones anteriores
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* ─── Menú Lateral de 2 Columnas (para rol Admin) ─────────────────────── */}
       <Modal
         visible={isDrawerVisible}
@@ -1274,6 +1295,21 @@ export default function BalanceScreen({
         />
       </Modal>
 
+      {/* Modal de Cargar Operación Anterior */}
+      <OperacionAnteriorModal
+        visible={isOperacionAnteriorVisible}
+        userProfile={userProfile}
+        onClose={() => setIsOperacionAnteriorVisible(false)}
+        onSuccess={() => {
+          cargarDatos();
+          setStatusMessage({
+            text: 'Operación anterior registrada en el balance',
+            type: 'success',
+          });
+          setTimeout(() => setStatusMessage({ text: '', type: '' }), 3500);
+        }}
+      />
+
       {/* Modal de Datos Fiscales y SIFEN */}
       <Modal
         visible={isEmpresaConfigVisible}
@@ -1394,6 +1430,28 @@ const styles = StyleSheet.create({
   headerTextContainer: {
     flex: 1,
     marginRight: SPACING.sm,
+  },
+  bottomActionBar: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    paddingBottom: Platform.OS === 'ios' ? 20 : 12,
+    backgroundColor: POS_COLORS.surfaceStrong,
+    borderTopWidth: 1,
+    borderTopColor: POS_COLORS.line,
+    alignItems: 'center',
+  },
+  btnOperacionAnteriorBottom: {
+    width: '100%',
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: POS_COLORS.primaryDark,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  btnOperacionAnteriorBottomText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14,
   },
   headerTitle: {
     fontSize: 22,

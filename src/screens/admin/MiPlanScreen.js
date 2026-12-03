@@ -18,6 +18,7 @@ import {
 } from '../../config/plans';
 import { PRODUCT_CONFIG } from '../../config/productConfig';
 import { getRoleCode, getRoleLabel } from '../../config/roles';
+import { formatDateDDMMYYYY } from '../../utils/dateFormat';
 import {
   POS_COLORS,
   SPACING,
@@ -178,7 +179,7 @@ export default function MiPlanScreen({ userProfile, onClose }) {
               Hasta {planActual.max_sucursales || 1}{' '}
               {Number(planActual.max_sucursales || 1) === 1 ? 'sucursal' : 'sucursales'}
               {empresa?.fecha_vencimiento
-                ? ` · Renovación: ${empresa.fecha_vencimiento}`
+                ? ` · Renovación: ${formatDateDDMMYYYY(empresa.fecha_vencimiento)}`
                 : ''}
             </Text>
           </View>
