@@ -4,7 +4,6 @@ import {
   Text,
   View,
   TouchableOpacity,
-  FlatList,
   SafeAreaView,
   Platform,
   StatusBar,
@@ -292,7 +291,7 @@ export default function DeliveryScreen({
             >
               <View style={styles.mapsCopy}>
                 <Text style={[styles.mapsActionTitle, isMobile && styles.mapsActionTitleMobile]}>
-                  Ver ubicación
+                  {infoEntrega.ubicacionUrl ? 'Ubicación exacta (Maps)' : 'Buscar dirección en Maps'}
                 </Text>
                 <Text style={styles.mapsActionUrl} numberOfLines={1}>
                   {infoEntrega.ubicacionUrl || infoEntrega.direccion}
@@ -526,17 +525,17 @@ export default function DeliveryScreen({
                   No hay pedidos listos para delivery en este momento
                 </Text>
                 <Text style={[styles.emptyStateSubtitle, isMobile && styles.emptyStateSubtitleMobile]}>
-                  Cuando cocina marque un pedido de delivery como &quot;Listo&quot;, aparecerá aquí automáticamente con su ubicación.
+                  Cuando cocina marque un pedido de delivery como &quot;Listo&quot;, aparecerá aquí automáticamente.
                 </Text>
               </View>
             ) : (
-              <FlatList
-                data={listosParaEnvio}
-                keyExtractor={(item) => item.id.toString()}
-                renderItem={renderDeliveryCard}
-                scrollEnabled={false}
-                contentContainerStyle={styles.listContainer}
-              />
+              <View style={styles.listContainer}>
+                {listosParaEnvio.map((item) => (
+                  <View key={item.id.toString()}>
+                    {renderDeliveryCard({ item })}
+                  </View>
+                ))}
+              </View>
             )}
 
             {/* SECCIÓN SECUNDARIA: EN PREPARACIÓN EN COCINA */}
@@ -562,13 +561,13 @@ export default function DeliveryScreen({
                     Próximos a salir
                   </Text>
                 </View>
-                <FlatList
-                  data={enPreparacion}
-                  keyExtractor={(item) => item.id.toString()}
-                  renderItem={renderDeliveryCard}
-                  scrollEnabled={false}
-                  contentContainerStyle={styles.listContainer}
-                />
+                <View style={styles.listContainer}>
+                  {enPreparacion.map((item) => (
+                    <View key={item.id.toString()}>
+                      {renderDeliveryCard({ item })}
+                    </View>
+                  ))}
+                </View>
               </>
             )}
           </View>

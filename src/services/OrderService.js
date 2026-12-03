@@ -72,11 +72,16 @@ class OrderService {
         ? 'Para retirar'
         : 'Delivery';
 
+    const entregaNormalizada = this._normalizarDatosEntrega(
+      direccion,
+      ubicacionUrl
+    );
+
     const metadataEntrega = {
       tipoPedido: modalidad,
       telefono: telefono?.trim() || null,
-      direccion: direccion?.trim() || null,
-      ubicacionUrl: ubicacionUrl?.trim() || null,
+      direccion: entregaNormalizada.direccion || null,
+      ubicacionUrl: entregaNormalizada.ubicacionUrl || null,
       detallesItems: carrito.map((item) => ({
         producto_id: item.producto.id,
         cantidad: item.cantidad,
@@ -114,6 +119,76 @@ class OrderService {
   }
 
   /**
+   * Separa limpiamente una URL de ubicación (Google Maps / Waze / https)
+   * de cualquier texto de referencia o dirección escrita, evitando que se
+   * mezclen al abrir el mapa.
+   */
+  _normalizarDatosEntrega(rawDireccion = '', rawUbicacionUrl = '') {
+    const dirTexto = String(rawDireccion || '').trim();
+    const urlTexto = String(rawUbicacionUrl || '').trim();
+
+    const urlRegex =
+      /(https?:\/\/[^\s]+|(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.com(?:\.[a-z]{2})?\/maps|maps\.google\.com|waze\.com|ul\.waze\.com)[^\s]*)/i;
+
+    const limpiarUrl = (match) => {
+      if (!match) return '';
+      let cleaned = match.replace(/[),.;]+$/, '').trim();
+      if (!/^https?:\/\//i.test(cleaned)) {
+        cleaned = `https://${cleaned}`;
+      }
+      return cleaned;
+    };
+
+    const matchEnUrl = urlTexto.match(urlRegex);
+    const matchEnDir = dirTexto.match(urlRegex);
+
+    const ubicacionUrlLimpia = matchEnUrl
+      ? limpiarUrl(matchEnUrl[0])
+      : matchEnDir
+        ? limpiarUrl(matchEnDir[0])
+        : '';
+
+    const quitarUrl = (texto, match) => {
+      if (!texto) return '';
+      if (!match) return texto.trim();
+      return texto.replace(match[0], '').replace(/\s{2,}/g, ' ').trim();
+    };
+
+    const dirSinUrl = quitarUrl(dirTexto, matchEnDir);
+    const restoUrlSinLink = matchEnUrl
+      ? quitarUrl(urlTexto, matchEnUrl)
+      : urlTexto && !ubicacionUrlLimpia
+        ? urlTexto
+        : '';
+
+    let direccionLimpia = dirSinUrl;
+    if (restoUrlSinLink) {
+      if (!direccionLimpia) {
+        direccionLimpia = restoUrlSinLink;
+      } else if (
+        !direccionLimpia.toLowerCase().includes(restoUrlSinLink.toLowerCase())
+      ) {
+        direccionLimpia = `${direccionLimpia} · ${restoUrlSinLink}`;
+      }
+    }
+
+    let mapsUrl = '';
+    if (ubicacionUrlLimpia) {
+      mapsUrl = ubicacionUrlLimpia;
+    } else if (direccionLimpia) {
+      mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        direccionLimpia
+      )}`;
+    }
+
+    return {
+      direccion: direccionLimpia,
+      ubicacionUrl: ubicacionUrlLimpia,
+      mapsUrl,
+    };
+  }
+
+  /**
    * Extrae y normaliza los datos de modalidad y entrega (Local, Retiro o Delivery)
    * desde los campos `tipo`, `observacion` y `mesa` de un pedido.
    *
@@ -137,20 +212,10 @@ class OrderService {
     if (pedido?.mesa === 'Para retirar') tipoPedido = 'retiro';
 
     const telefono = parsed.telefono || '';
-    const direccion = parsed.direccion || '';
-    const ubicacionUrl = parsed.ubicacionUrl || '';
-
-    let mapsUrl = '';
-    const rawTarget = ubicacionUrl.trim() || direccion.trim();
-    if (rawTarget) {
-      if (/^https?:\/\//i.test(rawTarget)) {
-        mapsUrl = rawTarget;
-      } else {
-        mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          rawTarget
-        )}`;
-      }
-    }
+    const { direccion, ubicacionUrl, mapsUrl } = this._normalizarDatosEntrega(
+      parsed.direccion || '',
+      parsed.ubicacionUrl || ''
+    );
 
     return {
       tipoPedido,

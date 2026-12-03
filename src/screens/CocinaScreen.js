@@ -316,7 +316,7 @@ export default function CocinaScreen({
               >
                 <Text style={styles.actionButtonText}>
                   {infoEntrega.esDelivery
-                    ? 'Listo → Enviar a Delivery'
+                    ? 'Enviar a Delivery'
                     : 'Marcar como Listo'}
                 </Text>
               </TouchableOpacity>
