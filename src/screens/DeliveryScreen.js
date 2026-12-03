@@ -125,7 +125,7 @@ export default function DeliveryScreen({
     }
   };
 
-  const abrirWhatsApp = async (telefono, pedidoNumero) => {
+  const abrirWhatsApp = async (telefono) => {
     if (!telefono) return;
     let limpio = telefono.replace(/\D/g, '');
     if (limpio.startsWith('0')) {
@@ -133,8 +133,9 @@ export default function DeliveryScreen({
     } else if (!limpio.startsWith('595') && limpio.length <= 9) {
       limpio = `595${limpio}`;
     }
+    const nombreLocal = userProfile?.empresa?.nombre_fantasia || PRODUCT_CONFIG.name;
     const texto = encodeURIComponent(
-      `Hola! Soy el repartidor de tu pedido #${pedidoNumero}. Estoy en camino.`
+      `Hola! Soy el delivery de ${nombreLocal}, ya estoy en camino con tu pedido.`
     );
     const url = `https://wa.me/${limpio}?text=${texto}`;
     try {
@@ -260,7 +261,7 @@ export default function DeliveryScreen({
                     styles.whatsappBtn,
                     isMobile && styles.contactBtnMobile,
                   ]}
-                  onPress={() => abrirWhatsApp(infoEntrega.telefono, codigoCorto)}
+                  onPress={() => abrirWhatsApp(infoEntrega.telefono)}
                 >
                   <Text
                     style={[styles.whatsappBtnText, isMobile && styles.contactBtnTextMobile]}
@@ -291,7 +292,7 @@ export default function DeliveryScreen({
             >
               <View style={styles.mapsCopy}>
                 <Text style={[styles.mapsActionTitle, isMobile && styles.mapsActionTitleMobile]}>
-                  {infoEntrega.ubicacionUrl ? 'Ubicación exacta (Maps)' : 'Buscar dirección en Maps'}
+                  {infoEntrega.ubicacionUrl ? 'Ubicación' : 'Buscar dirección en Maps'}
                 </Text>
                 <Text style={styles.mapsActionUrl} numberOfLines={1}>
                   {infoEntrega.ubicacionUrl || infoEntrega.direccion}
