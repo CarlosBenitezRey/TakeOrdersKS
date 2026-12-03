@@ -5,13 +5,13 @@ import { getEmpresaFiscalData } from '../config/plans';
 
 export const DATOS_EMPRESA = {
   nombreFantasia: 'TakeOrders',
-  razonSocial:    'Kings Solutions S.A.',
-  ruc:            '80084920-3',
-  actividad:      'Venta de Comidas Rápidas y Bebidas',
-  direccion:      'Av. Mariscal López c/ San Martín, Asunción',
-  telefono:       '(021) 600-789',
-  timbrado:       '16892401',
-  vigencia:       'Desde: 01/01/2026 · Hasta: 31/12/2026',
+  razonSocial: 'Manageopy',
+  ruc: '80084920-3',
+  actividad: 'Venta de Comidas Rápidas y Bebidas',
+  direccion: 'Av. Mariscal López c/ San Martín, Asunción',
+  telefono: '(021) 600-789',
+  timbrado: '16892401',
+  vigencia: 'Desde: 01/01/2026 · Hasta: 31/12/2026',
 };
 
 /**
@@ -79,19 +79,19 @@ class FacturaService {
       '44444401-7'; // RUC genérico estándar en Paraguay
 
     const payload = {
-      pedido_id:        pedido.id,
-      numero_factura:   numeroFactura,
+      pedido_id: pedido.id,
+      numero_factura: numeroFactura,
       tipo_comprobante: 'factura',
-      cliente_nombre:   nombreFinal,
-      cliente_ruc:      rucFinal,
-      condicion_venta:  condicionVenta || 'contado',
-      metodo_pago:      metodoPago || pedido.metodo_pago || 'efectivo',
-      total:            calculo.total,
-      iva_10:           calculo.iva10,
-      iva_5:            calculo.iva5,
-      exenta:           calculo.exenta,
-      sucursal_id:      pedido.sucursal_id || null,
-      usuario_id:       usuarioId || pedido.usuario_id || null,
+      cliente_nombre: nombreFinal,
+      cliente_ruc: rucFinal,
+      condicion_venta: condicionVenta || 'contado',
+      metodo_pago: metodoPago || pedido.metodo_pago || 'efectivo',
+      total: calculo.total,
+      iva_10: calculo.iva10,
+      iva_5: calculo.iva5,
+      exenta: calculo.exenta,
+      sucursal_id: pedido.sucursal_id || null,
+      usuario_id: usuarioId || pedido.usuario_id || null,
     };
 
     let facturaGuardada = await facturaRepository.crear(payload);
@@ -116,8 +116,8 @@ class FacturaService {
     // Formatear ítems para que el modal y visor puedan renderizarlos de inmediato
     const itemsFormateados = items.map((it) => ({
       cantidad: it.cantidad,
-      precio:   it.producto?.precio || it.precio || 0,
-      nombre:   it.producto?.nombre || it.nombre || 'Producto',
+      precio: it.producto?.precio || it.precio || 0,
+      nombre: it.producto?.nombre || it.nombre || 'Producto',
     }));
 
     return {
@@ -308,24 +308,21 @@ class FacturaService {
 
         <div class="divider"></div>
 
-        ${
-          factura.cdc
-            ? `
+        ${factura.cdc
+        ? `
         <div style="font-size: 10px; word-break: break-all; margin: 6px 0;">
           <div><b>DOCUMENTO ELECTRÓNICO (SIFEN)</b></div>
-          <div><b>ESTADO:</b> ${(factura.estado_sifen || 'pendiente').toUpperCase()}${
-                factura.sifen_ambiente === 'sandbox' ? ' (SANDBOX)' : ''
-              }</div>
+          <div><b>ESTADO:</b> ${(factura.estado_sifen || 'pendiente').toUpperCase()}${factura.sifen_ambiente === 'sandbox' ? ' (SANDBOX)' : ''
+        }</div>
           <div><b>CDC:</b> ${factura.cdc}</div>
-          ${
-            factura.sifen_qr_url
-              ? `<div><b>VERIFICAR:</b> ${factura.sifen_qr_url}</div>`
-              : ''
-          }
+          ${factura.sifen_qr_url
+          ? `<div><b>VERIFICAR:</b> ${factura.sifen_qr_url}</div>`
+          : ''
+        }
         </div>
         <div class="divider"></div>`
-            : ''
-        }
+        : ''
+      }
 
         <div class="footer">
           <div class="bold">¡GRACIAS POR SU PREFERENCIA!</div>
