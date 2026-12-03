@@ -33,7 +33,7 @@ import PersonalScreen from './PersonalScreen';
 import PagosScreen from './PagosScreen';
 import FacturasScreen from './FacturasScreen';
 import MenuCmsScreen from './MenuCmsScreen';
-import UsuariosScreen from './UsuariosScreen';
+import MiPlanScreen from './MiPlanScreen';
 import EmpresaConfigScreen from './EmpresaConfigScreen';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('es-AR');
@@ -75,7 +75,7 @@ export default function BalanceScreen({
   const [isFacturasVisible, setIsFacturasVisible] = useState(false);
   const [isCmsVisible, setIsCmsVisible] = useState(false);
   const [cmsInitialTab, setCmsInitialTab] = useState('platos');
-  const [isUsuariosVisible, setIsUsuariosVisible] = useState(false);
+  const [isMiPlanVisible, setIsMiPlanVisible] = useState(false);
   const [isEmpresaConfigVisible, setIsEmpresaConfigVisible] = useState(false);
 
   useEffect(() => {
@@ -381,9 +381,9 @@ export default function BalanceScreen({
       label: 'Cuenta',
       icon: APP_ICONS.admin,
       submenu: {
-        mainTitle: 'Usuarios y Accesos',
+        mainTitle: 'Mi Plan y Accesos',
         mainAction: () => {
-          closeDrawer(() => setIsUsuariosVisible(true));
+          closeDrawer(() => setIsMiPlanVisible(true));
         },
         infoRows: [
           ...(userProfile?.empresa?.nombre_fantasia
@@ -400,9 +400,9 @@ export default function BalanceScreen({
         ],
         items: [
           {
-            label: 'Gestión de usuarios',
+            label: 'Mi Plan y Usuarios',
             action: () => {
-              closeDrawer(() => setIsUsuariosVisible(true));
+              closeDrawer(() => setIsMiPlanVisible(true));
             },
           },
           {
@@ -1262,15 +1262,15 @@ export default function BalanceScreen({
         </View>
       </Modal>
 
-      {/* Modal de Usuarios y Accesos */}
+      {/* Modal de Mi Plan y Accesos (Solo Lectura) */}
       <Modal
-        visible={isUsuariosVisible}
+        visible={isMiPlanVisible}
         animationType="slide"
-        onRequestClose={() => setIsUsuariosVisible(false)}
+        onRequestClose={() => setIsMiPlanVisible(false)}
       >
-        <UsuariosScreen
+        <MiPlanScreen
           userProfile={userProfile}
-          onClose={() => setIsUsuariosVisible(false)}
+          onClose={() => setIsMiPlanVisible(false)}
         />
       </Modal>
 
@@ -2217,8 +2217,6 @@ const styles = StyleSheet.create({
   },
   submenuFooter: {
     paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: POS_COLORS.line,
   },
   submenuFooterBtn: {
     alignItems: 'center',

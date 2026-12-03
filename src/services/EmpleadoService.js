@@ -1,4 +1,5 @@
 import empleadoRepository from '../repositories/EmpleadoRepository';
+import usuarioService from './UsuarioService';
 import {
   ROLE_IDS,
   ROLES_CATALOG,
@@ -9,10 +10,18 @@ import {
 // Roles disponibles en el sistema (con su ID de tabla public.roles)
 export const ROLES_DISPONIBLES = ROLES_CATALOG;
 
+// Roles que habitualmente necesitan iniciar sesión en el sistema
+export const ROLES_CON_ACCESO_DEFAULT = [
+  ROLE_IDS.ADMIN,
+  ROLE_IDS.CAJERO,
+  ROLE_IDS.COCINERO,
+  ROLE_IDS.DELIVERY,
+];
+
 /**
  * EmpleadoService
- * Lógica de negocio para gestión de personal:
- * validaciones, formateo de datos y orquestación del repositorio.
+ * Lógica de negocio unificada para gestión de personal y sus cuentas de acceso:
+ * validaciones, formateo de datos, sincronización con `usuarios` y orquestación.
  */
 class EmpleadoService {
   /**
@@ -23,7 +32,7 @@ class EmpleadoService {
   }
 
   /**
-   * Carga la lista de empleados activos.
+   * Carga la lista de empleados activos (con su cuenta de acceso vinculada si existe).
    * @param {string|null} sucursalId - Filtrar por sucursal (null = todos).
    * @returns {Array} Lista de empleados activos ordenados por nombre.
    */
@@ -32,38 +41,103 @@ class EmpleadoService {
   }
 
   /**
-   * Crea un nuevo empleado con validación de datos de entrada.
-   * @param {object} formData - Datos del formulario.
-   * @throws {Error} Si los campos obligatorios están vacíos.
-   * @returns {object} El empleado creado.
+   * Crea un nuevo empleado y, si `formData.tieneAcceso` está activo,
+   * crea y vincula su cuenta de usuario en Auth + `public.usuarios`.
    */
   async crearEmpleado(formData) {
     this._validar(formData);
 
     const empleadoData = this._formatear(formData);
-    return await empleadoRepository.crear(empleadoData);
+    let usuarioCreado = null;
+
+    if (formData.tieneAcceso) {
+      usuarioCreado = await usuarioService.crearUsuario({
+        nombre: empleadoData.nombre,
+        email: formData.email,
+        password: formData.password,
+        rolId: empleadoData.rol_id,
+        sucursalId: empleadoData.sucursal_id,
+      });
+
+      if (usuarioCreado?.id) {
+        empleadoData.usuario_id = usuarioCreado.id;
+      }
+    }
+
+    try {
+      return await empleadoRepository.crear(empleadoData);
+    } catch (error) {
+      // Si se creó el usuario pero falló insertar el empleado, intentar limpiar para no dejar huérfanos
+      if (usuarioCreado?.id) {
+        try {
+          await usuarioService.eliminarUsuario(usuarioCreado.id);
+        } catch {
+          // ignorar fallo de rollback
+        }
+      }
+      throw error;
+    }
   }
 
   /**
-   * Actualiza los datos de un empleado existente.
-   * @param {string} id       - UUID del empleado.
-   * @param {object} formData - Datos del formulario.
-   * @returns {object} El empleado actualizado.
+   * Actualiza un empleado existente y sincroniza su cuenta de acceso:
+   * - Si ya tiene usuario vinculado: sincroniza nombre/rol/sucursal, activa/pausa acceso y opcionalmente cambia contraseña.
+   * - Si no tiene usuario y se activa `tieneAcceso`: crea la cuenta y la vincula.
    */
-  async actualizarEmpleado(id, formData) {
+  async actualizarEmpleado(id, formData, empleadoActual = null) {
     this._validar(formData);
 
     const empleadoData = this._formatear(formData);
+    const usuarioIdExistente =
+      empleadoActual?.usuario_id || empleadoActual?.usuario?.id || null;
+
+    if (usuarioIdExistente) {
+      await usuarioService.actualizarUsuario(usuarioIdExistente, {
+        nombre: empleadoData.nombre,
+        rolId: empleadoData.rol_id,
+        sucursalId: empleadoData.sucursal_id,
+        activo: Boolean(formData.tieneAcceso),
+        password: formData.password?.trim() ? formData.password.trim() : undefined,
+      });
+    } else if (formData.tieneAcceso) {
+      const usuarioCreado = await usuarioService.crearUsuario({
+        nombre: empleadoData.nombre,
+        email: formData.email,
+        password: formData.password,
+        rolId: empleadoData.rol_id,
+        sucursalId: empleadoData.sucursal_id,
+      });
+      if (usuarioCreado?.id) {
+        empleadoData.usuario_id = usuarioCreado.id;
+      }
+    }
+
     return await empleadoRepository.actualizar(id, empleadoData);
   }
 
   /**
-   * Da de baja a un empleado (soft delete).
-   * @param {string} id - UUID del empleado.
+   * Da de baja a un empleado (soft delete) y, si tiene usuario vinculado,
+   * revoca automáticamente su acceso al sistema (`activo = false`).
+   * @param {string|object} empleadoOrId - Objeto empleado o UUID.
    */
-  async darDeBaja(id) {
+  async darDeBaja(empleadoOrId) {
+    const id = typeof empleadoOrId === 'object' ? empleadoOrId?.id : empleadoOrId;
+    const usuarioId =
+      typeof empleadoOrId === 'object'
+        ? empleadoOrId?.usuario_id || empleadoOrId?.usuario?.id || null
+        : null;
+
     if (!id) throw new Error('ID de empleado inválido');
+
     await empleadoRepository.darDeBaja(id);
+
+    if (usuarioId) {
+      try {
+        await usuarioService.actualizarUsuario(usuarioId, { activo: false });
+      } catch (err) {
+        console.warn('No se pudo desactivar el usuario vinculado al dar de baja:', err?.message);
+      }
+    }
   }
 
   // ─── Métodos privados ───────────────────────────────────────────────────────

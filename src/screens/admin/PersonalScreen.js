@@ -13,8 +13,12 @@ import {
   StatusBar,
   ScrollView,
   KeyboardAvoidingView,
+  Switch,
 } from 'react-native';
-import empleadoService, { ROLES_DISPONIBLES } from '../../services/EmpleadoService';
+import empleadoService, {
+  ROLES_DISPONIBLES,
+  ROLES_CON_ACCESO_DEFAULT,
+} from '../../services/EmpleadoService';
 import productService from '../../services/ProductService';
 import {
   COLORS,
@@ -29,8 +33,11 @@ import {
   resolveRoleId,
   getRoleCode,
   getRoleLabel,
+  isSuperAdminRole,
 } from '../../config/roles';
+import { resolvePlan } from '../../config/plans';
 import PremiumLoader from '../../components/PremiumLoader';
+import InteractiveCard from '../../components/InteractiveCard';
 
 // ─── Constantes de UI ─────────────────────────────────────────────────────────
 
@@ -42,6 +49,9 @@ const FORM_INICIAL = {
   sueldoBase: '',
   telefono: '',
   fechaIngreso: new Date().toISOString().split('T')[0],
+  tieneAcceso: true,
+  email: '',
+  password: '',
 };
 
 const ROL_COLORES = {
@@ -74,10 +84,20 @@ export default function PersonalScreen({
   const [isFormVisible, setIsFormVisible] = useState(Boolean(initialOpenForm));
   const [empleadoEditando, setEmpleadoEditando] = useState(null); // null = nuevo
   const [formData, setFormData] = useState(FORM_INICIAL);
+  const [accesoTocadoManual, setAccesoTocadoManual] = useState(false);
   const [savingForm, setSavingForm] = useState(false);
 
   // Estado del modal de confirmación de baja
   const [empleadoADarDeBaja, setEmpleadoADarDeBaja] = useState(null);
+
+  const esSuperAdmin = isSuperAdminRole(userProfile);
+  const planActual = resolvePlan(userProfile);
+  const rolesPermitidos = rolesCatalogo.filter(
+    (r) => esSuperAdmin || Number(r.id) !== ROLE_IDS.SUPERADMIN
+  );
+  const conAccesoActivo = empleados.filter(
+    (e) => (e.usuario_id || e.usuario?.id) && e.usuario?.activo !== false
+  ).length;
 
   // ─── Carga de datos ─────────────────────────────────────────────────────────
 
@@ -119,12 +139,16 @@ export default function PersonalScreen({
   const abrirFormNuevo = () => {
     setEmpleadoEditando(null);
     setFormData(FORM_INICIAL);
+    setAccesoTocadoManual(false);
     setIsFormVisible(true);
   };
 
   const abrirFormEditar = (empleado) => {
     const rolId = resolveRoleId(empleado);
+    const tieneUsuario = Boolean(empleado.usuario_id || empleado.usuario?.id);
+    const accesoActivo = tieneUsuario && empleado.usuario?.activo !== false;
     setEmpleadoEditando(empleado);
+    setAccesoTocadoManual(true);
     setFormData({
       nombre: empleado.nombre || '',
       rolId,
@@ -133,6 +157,9 @@ export default function PersonalScreen({
       sueldoBase: String(empleado.sueldo_base || ''),
       telefono: empleado.telefono || '',
       fechaIngreso: empleado.fecha_ingreso || new Date().toISOString().split('T')[0],
+      tieneAcceso: accesoActivo,
+      email: empleado.usuario?.email || '',
+      password: '',
     });
     setIsFormVisible(true);
   };
@@ -141,24 +168,29 @@ export default function PersonalScreen({
     setIsFormVisible(false);
     setEmpleadoEditando(null);
     setFormData(FORM_INICIAL);
+    setAccesoTocadoManual(false);
   };
 
   const handleGuardar = async () => {
     try {
       setSavingForm(true);
       if (empleadoEditando) {
-        const actualizado = await empleadoService.actualizarEmpleado(
+        await empleadoService.actualizarEmpleado(
           empleadoEditando.id,
-          formData
+          formData,
+          empleadoEditando
         );
-        setEmpleados((prev) =>
-          prev.map((e) => (e.id === actualizado.id ? { ...actualizado, sucursales: e.sucursales } : e))
-        );
+        await cargarDatos();
         showStatus('Empleado actualizado correctamente', 'success');
       } else {
         await empleadoService.crearEmpleado(formData);
-        await cargarDatos(); // Recargar para obtener el JOIN con sucursales
-        showStatus('Empleado agregado correctamente', 'success');
+        await cargarDatos(); // Recargar para obtener el JOIN con sucursales y usuarios
+        showStatus(
+          formData.tieneAcceso
+            ? 'Empleado y acceso al sistema creados correctamente'
+            : 'Empleado agregado correctamente',
+          'success'
+        );
       }
       cerrarForm();
     } catch (error) {
@@ -171,7 +203,7 @@ export default function PersonalScreen({
   const handleDarDeBaja = async () => {
     if (!empleadoADarDeBaja) return;
     try {
-      await empleadoService.darDeBaja(empleadoADarDeBaja.id);
+      await empleadoService.darDeBaja(empleadoADarDeBaja);
       setEmpleados((prev) => prev.filter((e) => e.id !== empleadoADarDeBaja.id));
       setEmpleadoADarDeBaja(null);
       showStatus('Empleado dado de baja correctamente', 'success');
@@ -197,8 +229,17 @@ export default function PersonalScreen({
 
   const renderEmpleado = ({ item }) => {
     const rolColor = getRolColor(item);
+    const tieneUsuario = Boolean(item.usuario_id || item.usuario?.id);
+    const accesoActivo = tieneUsuario && item.usuario?.activo !== false;
+
     return (
-      <View style={styles.empleadoCard}>
+      <InteractiveCard
+        style={styles.empleadoCardWrapper}
+        hoverStyle={styles.empleadoCardHover}
+        hoverScale={1.01}
+        liftY={-2}
+      >
+        <View style={styles.empleadoCard}>
         {/* Avatar inicial */}
         <View style={styles.avatarContainer}>
           <Text style={styles.avatarText}>
@@ -227,12 +268,49 @@ export default function PersonalScreen({
                 </Text>
               </View>
             ) : null}
+            {/* Estado de acceso al sistema */}
+            <View
+              style={[
+                styles.accesoBadge,
+                accesoActivo
+                  ? styles.accesoBadgeActivo
+                  : tieneUsuario
+                    ? styles.accesoBadgePausado
+                    : styles.accesoBadgeNomina,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.accesoBadgeText,
+                  accesoActivo
+                    ? styles.accesoBadgeTextActivo
+                    : tieneUsuario
+                      ? styles.accesoBadgeTextPausado
+                      : styles.accesoBadgeTextNomina,
+                ]}
+              >
+                {accesoActivo
+                  ? 'Acceso activo'
+                  : tieneUsuario
+                    ? 'Acceso pausado'
+                    : 'Solo nómina'}
+              </Text>
+            </View>
           </View>
 
+          {/* Correo vinculado */}
+          {item.usuario?.email ? (
+            <Text style={styles.emailText} numberOfLines={1}>
+              {item.usuario.email}
+            </Text>
+          ) : null}
+
           {/* Sueldo */}
-          <Text style={styles.sueldoText}>
-            Gs. {formatPrice(item.sueldo_base)} / mes
-          </Text>
+          {Number(item.sueldo_base) > 0 ? (
+            <Text style={styles.sueldoText}>
+              Gs. {formatPrice(item.sueldo_base)} / mes
+            </Text>
+          ) : null}
 
           {/* Teléfono */}
           {item.telefono ? (
@@ -252,10 +330,11 @@ export default function PersonalScreen({
             style={[styles.accionBtn, styles.accionBaja]}
             onPress={() => setEmpleadoADarDeBaja(item)}
           >
-            <Text style={styles.accionBajaText}>Baja</Text>
+            <Text style={styles.accionBajaText}>Eliminar</Text>
           </TouchableOpacity>
         </View>
-      </View>
+        </View>
+      </InteractiveCard>
     );
   };
 
@@ -271,9 +350,10 @@ export default function PersonalScreen({
       {/* HEADER */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>Personal</Text>
+          <Text style={styles.headerTitle}>Personal y Accesos</Text>
           <Text style={styles.headerSubtitle}>
-            {empleados.length} empleado{empleados.length !== 1 ? 's' : ''} activo{empleados.length !== 1 ? 's' : ''}
+            {empleados.length} empleado{empleados.length !== 1 ? 's' : ''} · {conAccesoActivo}
+            {planActual?.max_usuarios ? ` / ${planActual.max_usuarios}` : ''} con acceso
           </Text>
         </View>
         <View style={styles.headerActions}>
@@ -287,7 +367,7 @@ export default function PersonalScreen({
       </View>
 
       {/* STATUS BANNER */}
-      {statusMessage.text !== '' && (
+      {statusMessage.text !== '' && !isFormVisible && (
         <View
           style={[
             styles.statusBanner,
@@ -356,17 +436,18 @@ export default function PersonalScreen({
                 style={[
                   styles.statusBanner,
                   statusMessage.type === 'error'
-                    ? styles.statusBannerError
-                    : styles.statusBannerSuccess,
+                    ? styles.statusError
+                    : styles.statusSuccess,
                 ]}
               >
-                <Text style={styles.statusBannerText}>{statusMessage.text}</Text>
+                <Text style={styles.statusText}>{statusMessage.text}</Text>
               </View>
             )}
 
             <ScrollView
               style={styles.formScroll}
               contentContainerStyle={styles.formScrollContent}
+              keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
               {/* Nombre */}
@@ -383,7 +464,7 @@ export default function PersonalScreen({
               {/* Rol */}
               <Text style={styles.fieldLabel}>Rol *</Text>
               <View style={styles.rolSelector}>
-                {rolesCatalogo.map((r) => {
+                {rolesPermitidos.map((r) => {
                   const isSelected = Number(formData.rolId) === Number(r.id);
                   const color = getRolColor(r.id);
                   return (
@@ -398,6 +479,10 @@ export default function PersonalScreen({
                           ...p,
                           rolId: r.id,
                           rol: r.codigo || r.value,
+                          tieneAcceso:
+                            !empleadoEditando && !accesoTocadoManual
+                              ? ROLES_CON_ACCESO_DEFAULT.includes(Number(r.id))
+                              : p.tieneAcceso,
                         }))
                       }
                     >
@@ -491,6 +576,68 @@ export default function PersonalScreen({
                 value={formData.fechaIngreso}
                 onChangeText={(v) => setFormData((p) => ({ ...p, fechaIngreso: v }))}
               />
+
+              {/* Sección unificada: Acceso al sistema */}
+              <View style={styles.accesoSection}>
+                <View style={styles.accesoSwitchRow}>
+                  <View style={styles.accesoSwitchInfo}>
+                    <Text style={styles.accesoSectionTitle}>Acceso al sistema</Text>
+                    <Text style={styles.accesoSectionSubtitle}>
+                      {empleadoEditando?.usuario_id || empleadoEditando?.usuario?.id
+                        ? 'Activá o pausá el inicio de sesión de este empleado'
+                        : 'Creá su cuenta para que pueda iniciar sesión con su rol'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={Boolean(formData.tieneAcceso)}
+                    onValueChange={(val) => {
+                      setAccesoTocadoManual(true);
+                      setFormData((p) => ({ ...p, tieneAcceso: val }));
+                    }}
+                    trackColor={{ false: '#D1D9D4', true: '#86B89A' }}
+                    thumbColor={formData.tieneAcceso ? POS_COLORS.primaryDark : '#FFFFFF'}
+                  />
+                </View>
+
+                {formData.tieneAcceso ? (
+                  <View style={styles.accesoFields}>
+                    <Text style={styles.fieldLabel}>Correo electrónico *</Text>
+                    <TextInput
+                      style={[
+                        styles.fieldInput,
+                        Boolean(empleadoEditando?.usuario_id || empleadoEditando?.usuario?.id) &&
+                          styles.fieldInputDisabled,
+                      ]}
+                      placeholder="Ej. juan@milocal.com"
+                      placeholderTextColor={POS_COLORS.muted}
+                      value={formData.email}
+                      onChangeText={(v) => setFormData((p) => ({ ...p, email: v }))}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      editable={!Boolean(empleadoEditando?.usuario_id || empleadoEditando?.usuario?.id)}
+                    />
+
+                    <Text style={styles.fieldLabel}>
+                      {empleadoEditando?.usuario_id || empleadoEditando?.usuario?.id
+                        ? 'Nueva contraseña (dejar vacío para mantener la actual)'
+                        : 'Contraseña inicial *'}
+                    </Text>
+                    <TextInput
+                      style={styles.fieldInput}
+                      placeholder="Mínimo 6 caracteres"
+                      placeholderTextColor={POS_COLORS.muted}
+                      value={formData.password}
+                      onChangeText={(v) => setFormData((p) => ({ ...p, password: v }))}
+                      secureTextEntry
+                      autoCapitalize="none"
+                    />
+                  </View>
+                ) : (empleadoEditando?.usuario_id || empleadoEditando?.usuario?.id) ? (
+                  <Text style={styles.accesoPausedHint}>
+                    El inicio de sesión de esta cuenta quedará pausado al guardar, pero se conservará todo su historial.
+                  </Text>
+                ) : null}
+              </View>
             </ScrollView>
 
             {/* Botón Guardar */}
@@ -527,7 +674,10 @@ export default function PersonalScreen({
               {empleadoADarDeBaja?.nombre}
             </Text>
             <Text style={styles.confirmText}>
-              El empleado dejará de aparecer en la lista activa. Sus datos históricos se conservan para registros de salarios y reportes.
+              El empleado dejará de aparecer en la lista activa
+              {(empleadoADarDeBaja?.usuario_id || empleadoADarDeBaja?.usuario?.id)
+                ? ' y se desactivará su acceso al sistema'
+                : ''}. Sus datos históricos se conservan para registros de salarios y reportes.
             </Text>
             <View style={styles.confirmButtons}>
               <TouchableOpacity
@@ -692,13 +842,10 @@ const styles = StyleSheet.create({
   },
 
   // Tarjeta de empleado
-  empleadoCard: {
-    backgroundColor: POS_COLORS.surfaceStrong,
+  empleadoCardWrapper: {
     borderRadius: 14,
-    padding: SPACING.md,
     marginBottom: SPACING.md,
-    flexDirection: 'row',
-    alignItems: 'center',
+    backgroundColor: POS_COLORS.surfaceStrong,
     borderWidth: 1,
     borderColor: POS_COLORS.line,
     // Sombra iOS
@@ -708,6 +855,15 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     // Sombra Android
     elevation: 2,
+  },
+  empleadoCardHover: {
+    borderColor: '#B5D2BE',
+  },
+  empleadoCard: {
+    borderRadius: 14,
+    padding: SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   avatarContainer: {
     width: 52,
@@ -764,6 +920,43 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  accesoBadge: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderWidth: 1,
+  },
+  accesoBadgeActivo: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  accesoBadgePausado: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  accesoBadgeNomina: {
+    backgroundColor: POS_COLORS.surface,
+    borderColor: POS_COLORS.line,
+  },
+  accesoBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  accesoBadgeTextActivo: {
+    color: '#047857',
+  },
+  accesoBadgeTextPausado: {
+    color: '#B45309',
+  },
+  accesoBadgeTextNomina: {
+    color: POS_COLORS.muted,
+  },
+  emailText: {
+    ...TYPOGRAPHY.caption,
+    color: POS_COLORS.muted,
+    fontSize: 12,
+    marginTop: 2,
+  },
   sueldoText: {
     ...TYPOGRAPHY.caption,
     color: POS_COLORS.primaryDark,
@@ -816,17 +1009,11 @@ const styles = StyleSheet.create({
   },
   formModal: {
     backgroundColor: POS_COLORS.surfaceStrong,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderTopWidth: 1,
-    borderTopColor: POS_COLORS.line,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: '92%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 20,
-    elevation: 20,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 18,
+    overflow: 'hidden',
   },
   formModalHeader: {
     flexDirection: 'row',
@@ -835,7 +1022,9 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     borderBottomWidth: 1,
     borderBottomColor: POS_COLORS.line,
-    backgroundColor: POS_COLORS.surfaceStrong,
+    backgroundColor: 'transparent',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   formModalTitle: {
     ...TYPOGRAPHY.h3,
@@ -867,7 +1056,6 @@ const styles = StyleSheet.create({
 
   // Campos del formulario
   fieldLabel: {
-    ...TYPOGRAPHY.caption,
     color: POS_COLORS.muted,
     fontWeight: '800',
     fontSize: 11,
@@ -886,16 +1074,57 @@ const styles = StyleSheet.create({
     color: POS_COLORS.ink,
     fontSize: 14,
   },
+  fieldInputDisabled: {
+    opacity: 0.65,
+  },
+  accesoSection: {
+    marginTop: SPACING.lg,
+    padding: SPACING.md,
+    borderRadius: 14,
+    backgroundColor: POS_COLORS.surface,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
+  },
+  accesoSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.md,
+  },
+  accesoSwitchInfo: {
+    flex: 1,
+  },
+  accesoSectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: POS_COLORS.ink,
+  },
+  accesoSectionSubtitle: {
+    fontSize: 12,
+    color: POS_COLORS.muted,
+    marginTop: 2,
+    lineHeight: 17,
+  },
+  accesoFields: {
+    marginTop: SPACING.xs,
+  },
+  accesoPausedHint: {
+    marginTop: SPACING.sm,
+    fontSize: 12,
+    color: '#B45309',
+    fontWeight: '600',
+    lineHeight: 17,
+  },
 
   // Selector de rol
   rolSelector: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: SPACING.xs,
+    gap: 8,
   },
   rolOption: {
     paddingVertical: 8,
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: 14,
     borderRadius: 10,
     backgroundColor: POS_COLORS.surface,
     borderWidth: 1,
@@ -909,12 +1138,12 @@ const styles = StyleSheet.create({
 
   // Selector de sucursal
   sucursalSelector: {
-    gap: SPACING.xs,
+    gap: 8,
     paddingVertical: 4,
   },
   sucursalOption: {
     paddingVertical: 8,
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: 14,
     borderRadius: 10,
     backgroundColor: POS_COLORS.surface,
     borderWidth: 1,
@@ -940,26 +1169,19 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.md,
     borderTopWidth: 1,
     borderTopColor: POS_COLORS.line,
-    backgroundColor: POS_COLORS.surfaceStrong,
   },
   btnGuardar: {
     backgroundColor: POS_COLORS.primaryDark,
     borderRadius: 13,
-    height: 52,
+    height: 50,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: POS_COLORS.primaryDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
   btnGuardarDisabled: {
     opacity: 0.6,
   },
   btnGuardarText: {
-    ...TYPOGRAPHY.button,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#FFFFFF',
   },

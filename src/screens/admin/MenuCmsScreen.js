@@ -889,33 +889,39 @@ export default function MenuCmsScreen({
                 </ScrollView>
               </View>
 
-              {/* Imagen del Producto: Campo URL + Botón notorio "Cargar imagen" al lado */}
+              {/* Imagen del Producto: Carga directa desde botón */}
               <View style={{ marginTop: SPACING.md }}>
                 <Text style={[styles.inputLabel, fs(11)]}>
                   Imagen del Producto
                 </Text>
 
                 <View style={styles.imageInputRow}>
-                  <TextInput
-                    style={[styles.input, styles.imageUrlInput, fs(12)]}
-                    placeholder="Pegá aquí el link de la imagen"
-                    placeholderTextColor={POS_COLORS.muted}
-                    value={formPlato.imagen_url}
-                    onChangeText={(text) =>
-                      setFormPlato((prev) => ({
-                        ...prev,
-                        imagen_url: text,
-                      }))
-                    }
-                  />
-                  {Platform.OS === 'web' && (
+                  {Boolean(formPlato.imagen_url) && (
+                    <Image
+                      source={{ uri: formPlato.imagen_url }}
+                      style={styles.imageUploadThumb}
+                      resizeMode="cover"
+                    />
+                  )}
+                  <TouchableOpacity
+                    style={styles.btnCargarImagen}
+                    activeOpacity={0.85}
+                    onPress={seleccionarArchivoImagenLocal}
+                  >
+                    <Text style={[styles.btnCargarImagenText, fs(12)]}>
+                      {formPlato.imagen_url ? 'Cambiar imagen' : 'Cargar imagen'}
+                    </Text>
+                  </TouchableOpacity>
+                  {Boolean(formPlato.imagen_url) && (
                     <TouchableOpacity
-                      style={styles.btnCargarImagen}
-                      activeOpacity={0.85}
-                      onPress={seleccionarArchivoImagenLocal}
+                      style={styles.btnQuitarImagen}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        setFormPlato((prev) => ({ ...prev, imagen_url: '' }))
+                      }
                     >
-                      <Text style={[styles.btnCargarImagenText, fs(12)]}>
-                        Cargar imagen
+                      <Text style={[styles.btnQuitarImagenText, fs(12)]}>
+                        Quitar
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1985,15 +1991,19 @@ const styles = StyleSheet.create({
   imageInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  imageUrlInput: {
-    flex: 1,
-    minWidth: 0,
+  imageUploadThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: POS_COLORS.surface,
+    borderWidth: 1,
+    borderColor: POS_COLORS.line,
   },
   btnCargarImagen: {
     height: 44,
-    paddingHorizontal: 15,
+    paddingHorizontal: 18,
     borderRadius: 11,
     backgroundColor: POS_COLORS.primaryDark,
     justifyContent: 'center',
@@ -2007,6 +2017,21 @@ const styles = StyleSheet.create({
   },
   btnCargarImagenText: {
     color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  btnQuitarImagen: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#F2C4C8',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  btnQuitarImagenText: {
+    color: '#BE123C',
     fontSize: 12,
     fontWeight: '800',
   },

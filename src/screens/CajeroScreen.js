@@ -32,7 +32,7 @@ import TicketFacturaModal from '../components/TicketFacturaModal';
 import ProductGridSkeleton from '../components/ProductGridSkeleton';
 import BalanceScreen from './admin/BalanceScreen';
 import MenuCmsScreen from './admin/MenuCmsScreen';
-import UsuariosScreen from './admin/UsuariosScreen';
+import MiPlanScreen from './admin/MiPlanScreen';
 import EmpresaConfigScreen from './admin/EmpresaConfigScreen';
 import {
   COLORS,
@@ -187,7 +187,7 @@ export default function CajeroScreen({
   const [isFacturasVisible, setIsFacturasVisible] = useState(false);
   const [isCmsVisible, setIsCmsVisible] = useState(false);
   const [cmsInitialTab, setCmsInitialTab] = useState('platos');
-  const [isUsuariosVisible, setIsUsuariosVisible] = useState(false);
+  const [isMiPlanVisible, setIsMiPlanVisible] = useState(false);
   const [isEmpresaConfigVisible, setIsEmpresaConfigVisible] = useState(false);
   const [ultimoComprobante, setUltimoComprobante] = useState(null);
   const [pizzaModalProducto, setPizzaModalProducto] = useState(null);
@@ -396,6 +396,13 @@ export default function CajeroScreen({
     },
     []
   );
+
+  // Cerrar automáticamente el modal de pedido si el carrito queda vacío
+  useEffect(() => {
+    if (isCartVisible && carrito.length === 0) {
+      setIsCartVisible(false);
+    }
+  }, [carrito.length, isCartVisible]);
 
   // ─── Handler de Pedido ────────────────────────────────────────────────────────
 
@@ -1177,10 +1184,10 @@ export default function CajeroScreen({
       id: 'cuenta',
       label: 'Cuenta',
       icon: APP_ICONS.admin,
-      pill: 'Usuarios y Accesos',
+      pill: esAdmin ? 'Mi Plan y Accesos' : 'Mi Cuenta',
       onPillPress: () => {
         if (esAdmin) {
-          closeDrawer(() => setIsUsuariosVisible(true));
+          closeDrawer(() => setIsMiPlanVisible(true));
         }
       },
       infoRows: [
@@ -1195,9 +1202,9 @@ export default function CajeroScreen({
         ...(esAdmin
           ? [
             {
-              label: 'Gestión de usuarios',
+              label: 'Mi Plan y Usuarios',
               onPress: () => {
-                closeDrawer(() => setIsUsuariosVisible(true));
+                closeDrawer(() => setIsMiPlanVisible(true));
               },
             },
             {
@@ -1239,7 +1246,9 @@ export default function CajeroScreen({
                 resizeMode="contain"
               />
             </View>
-            <Text style={styles.headerTitle}>{PRODUCT_CONFIG.name}</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {userProfile?.empresa?.nombre_fantasia || PRODUCT_CONFIG.name}
+            </Text>
             {!isMobile && (
               <>
                 <View style={styles.brandDivider} />
@@ -1419,9 +1428,10 @@ export default function CajeroScreen({
                     disabled: !isDisponible,
                     selected: cantidadEnCarrito > 0,
                   }}
-                  style={({ pressed }) => [
+                  style={({ hovered, pressed }) => [
                     styles.productCard,
                     cantidadEnCarrito > 0 && styles.productCardSelected,
+                    hovered && isDisponible && styles.productCardHovered,
                     pressed && isDisponible && styles.productCardPressed,
                     !isDisponible && styles.productCardDisabled,
                   ]}
@@ -1858,7 +1868,7 @@ export default function CajeroScreen({
 
       {/* ── CART MODAL ─────────────────────────────────────────────────────── */}
       <Modal
-        visible={isCartVisible}
+        visible={isCartVisible && carrito.length > 0}
         animationType="fade"
         transparent={true}
         onRequestClose={() => setIsCartVisible(false)}
@@ -2282,16 +2292,16 @@ export default function CajeroScreen({
         />
       </Modal>
 
-      {/* ── USUARIOS Y ACCESOS MODAL (Admin) ────────────────────────── */}
+      {/* ── MI PLAN Y ACCESOS MODAL (Admin - Solo Lectura) ─────────────── */}
       <Modal
-        visible={isUsuariosVisible}
+        visible={isMiPlanVisible}
         animationType="slide"
         transparent={false}
-        onRequestClose={() => setIsUsuariosVisible(false)}
+        onRequestClose={() => setIsMiPlanVisible(false)}
       >
-        <UsuariosScreen
+        <MiPlanScreen
           userProfile={userProfile}
-          onClose={() => setIsUsuariosVisible(false)}
+          onClose={() => setIsMiPlanVisible(false)}
         />
       </Modal>
 
@@ -2382,6 +2392,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '800',
     letterSpacing: -0.7,
+    flexShrink: 1,
   },
   brandDivider: {
     width: 1,
@@ -2654,15 +2665,33 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#D9E1DB',
     backgroundColor: POS_COLORS.surfaceStrong,
+    ...(Platform.OS === 'web'
+      ? {
+          cursor: 'pointer',
+          transitionProperty: 'transform, box-shadow, border-color',
+          transitionDuration: '180ms',
+          transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        }
+      : {}),
   },
   productCardSelected: {
     borderWidth: 2,
     borderColor: POS_COLORS.primary,
     backgroundColor: POS_COLORS.surfaceStrong,
+    transform: [{ scale: 1.012 }],
+  },
+  productCardHovered: {
+    borderColor: POS_COLORS.primary,
+    transform: [{ scale: 1.028 }, { translateY: -2 }],
+    shadowColor: '#17221B',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 6,
   },
   productCardPressed: {
     opacity: 0.95,
-    transform: [{ scale: 0.985 }],
+    transform: [{ scale: 0.978 }],
   },
   productCardDisabled: {
     opacity: 0.55,
@@ -4239,8 +4268,6 @@ const styles = StyleSheet.create({
   },
   submenuFooter: {
     paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: POS_COLORS.line,
   },
   submenuFooterBtn: {
     alignItems: 'center',

@@ -11,10 +11,13 @@ class EmpleadoRepository {
     if (!emp) return emp;
     const rolId = resolveRoleId(emp);
     const rolCodigo = emp.roles?.codigo || emp.rol || getRoleCode(rolId);
+    const usuarioRel = Array.isArray(emp.usuarios) ? emp.usuarios[0] : emp.usuarios;
     return {
       ...emp,
       rol_id: rolId,
       rol: rolCodigo,
+      usuario_id: emp.usuario_id || usuarioRel?.id || null,
+      usuario: usuarioRel || null,
     };
   }
 
@@ -53,7 +56,8 @@ class EmpleadoRepository {
       .select(`
         *,
         sucursales ( nombre ),
-        roles ( id, codigo, nombre )
+        roles ( id, codigo, nombre ),
+        usuarios ( id, email, activo, rol_id )
       `)
       .neq('activo', false)
       .order('nombre', { ascending: true });
@@ -64,7 +68,19 @@ class EmpleadoRepository {
 
     const { data, error } = await query;
     if (error) {
-      console.warn('Fallback en getActivos empleados sin join:', error.message);
+      console.warn('Fallback en getActivos empleados sin join completo:', error.message);
+      let mid = supabase
+        .from('empleados')
+        .select('*, sucursales ( nombre ), roles ( id, codigo, nombre )')
+        .neq('activo', false)
+        .order('nombre', { ascending: true });
+      if (sucursalId) mid = mid.eq('sucursal_id', sucursalId);
+
+      const { data: midData, error: midError } = await mid;
+      if (!midError) {
+        return (midData || []).map((e) => this._normalizarEmpleado(e));
+      }
+
       let fallback = supabase
         .from('empleados')
         .select('*')
@@ -89,11 +105,19 @@ class EmpleadoRepository {
   async getTodos() {
     const { data, error } = await supabase
       .from('empleados')
-      .select(`*, sucursales ( nombre ), roles ( id, codigo, nombre )`)
+      .select(`*, sucursales ( nombre ), roles ( id, codigo, nombre ), usuarios ( id, email, activo, rol_id )`)
       .order('nombre', { ascending: true });
 
     if (error) {
-      console.warn('Fallback en getTodos empleados sin join:', error.message);
+      console.warn('Fallback en getTodos empleados sin join completo:', error.message);
+      const { data: midData, error: midError } = await supabase
+        .from('empleados')
+        .select(`*, sucursales ( nombre ), roles ( id, codigo, nombre )`)
+        .order('nombre', { ascending: true });
+      if (!midError) {
+        return (midData || []).map((e) => this._normalizarEmpleado(e));
+      }
+
       const { data: fallbackData, error: fallbackError } = await supabase
         .from('empleados')
         .select('*')
@@ -114,17 +138,30 @@ class EmpleadoRepository {
     const { data, error } = await supabase
       .from('empleados')
       .insert(empleadoData)
-      .select('*, sucursales ( nombre ), roles ( id, codigo, nombre )')
+      .select('*, sucursales ( nombre ), roles ( id, codigo, nombre ), usuarios ( id, email, activo, rol_id )')
       .single();
 
     if (error) {
+      // Si la columna usuario_id todavía no fue migrada en BD, reintentar sin ella
+      const payload =
+        error.message?.includes('usuario_id')
+          ? Object.fromEntries(Object.entries(empleadoData).filter(([k]) => k !== 'usuario_id'))
+          : empleadoData;
+
       const { data: plainData, error: plainError } = await supabase
         .from('empleados')
-        .insert(empleadoData)
+        .insert(payload)
+        .select('*, sucursales ( nombre ), roles ( id, codigo, nombre )')
+        .single();
+      if (!plainError) return this._normalizarEmpleado(plainData);
+
+      const { data: rawData, error: rawError } = await supabase
+        .from('empleados')
+        .insert(payload)
         .select()
         .single();
-      if (plainError) throw plainError;
-      return this._normalizarEmpleado(plainData);
+      if (rawError) throw rawError;
+      return this._normalizarEmpleado(rawData);
     }
     return this._normalizarEmpleado(data);
   }
@@ -140,18 +177,31 @@ class EmpleadoRepository {
       .from('empleados')
       .update(empleadoData)
       .eq('id', id)
-      .select('*, sucursales ( nombre ), roles ( id, codigo, nombre )')
+      .select('*, sucursales ( nombre ), roles ( id, codigo, nombre ), usuarios ( id, email, activo, rol_id )')
       .single();
 
     if (error) {
+      const payload =
+        error.message?.includes('usuario_id')
+          ? Object.fromEntries(Object.entries(empleadoData).filter(([k]) => k !== 'usuario_id'))
+          : empleadoData;
+
       const { data: plainData, error: plainError } = await supabase
         .from('empleados')
-        .update(empleadoData)
+        .update(payload)
+        .eq('id', id)
+        .select('*, sucursales ( nombre ), roles ( id, codigo, nombre )')
+        .single();
+      if (!plainError) return this._normalizarEmpleado(plainData);
+
+      const { data: rawData, error: rawError } = await supabase
+        .from('empleados')
+        .update(payload)
         .eq('id', id)
         .select()
         .single();
-      if (plainError) throw plainError;
-      return this._normalizarEmpleado(plainData);
+      if (rawError) throw rawError;
+      return this._normalizarEmpleado(rawData);
     }
     return this._normalizarEmpleado(data);
   }
