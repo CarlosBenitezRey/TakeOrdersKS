@@ -4,7 +4,6 @@ import {
   Text,
   View,
   TouchableOpacity,
-  FlatList,
   SafeAreaView,
   Platform,
   StatusBar,
@@ -424,13 +423,13 @@ export default function CocinaScreen({
           {pendientes.length === 0 ? (
             <Text style={styles.emptyText}>No hay pedidos pendientes</Text>
           ) : (
-            <FlatList
-              data={pendientes}
-              keyExtractor={(item) => item.id.toString()}
-              renderItem={renderPedido}
-              scrollEnabled={false}
-              contentContainerStyle={styles.listContainer}
-            />
+            <View style={styles.listContainer}>
+              {pendientes.map((item) => (
+                <View key={item.id.toString()}>
+                  {renderPedido({ item })}
+                </View>
+              ))}
+            </View>
           )}
 
           <Text style={[styles.sectionTitle, styles.sectionTitleListo]}>
@@ -439,13 +438,13 @@ export default function CocinaScreen({
           {listosMostrador.length === 0 ? (
             <Text style={styles.emptyText}>No hay pedidos listos esperando entrega en salón</Text>
           ) : (
-            <FlatList
-              data={listosMostrador}
-              keyExtractor={(item) => item.id.toString()}
-              renderItem={renderPedido}
-              scrollEnabled={false}
-              contentContainerStyle={styles.listContainer}
-            />
+            <View style={styles.listContainer}>
+              {listosMostrador.map((item) => (
+                <View key={item.id.toString()}>
+                  {renderPedido({ item })}
+                </View>
+              ))}
+            </View>
           )}
         </ScrollView>
       )}
